@@ -1592,26 +1592,6 @@
       display: block !important;
     }
 
-    body.is-printing-mobile .mobile-print-toolbar {
-      display: flex;
-    }
-
-    body.is-printing-mobile #receipt {
-      margin-top: 64px;
-    }
-
-    .mobile-print-toolbar button {
-      border: 0;
-      border-radius: 8px;
-      padding: 10px 18px;
-      font-size: 14px;
-      font-weight: 700;
-      font-family: inherit;
-      cursor: pointer;
-    }
-    .mobile-print-toolbar .mpt-back { background: #334155; color: #ffffff; }
-    .mobile-print-toolbar .mpt-print { background: #4cc38a; color: #ffffff; }
-
 
 
     @media print {
@@ -4982,11 +4962,6 @@
   </div>
 
   <div id="receipt"></div>
-  <div class="mobile-print-toolbar" dir="rtl">
-    <button type="button" class="mpt-back" onclick="closeMobilePrintView()">گەڕانەوە</button>
-    <span>پێشبینینی چاپ</span>
-    <button type="button" class="mpt-print" onclick="reprintMobilePrintView()">چاپ</button>
-  </div>
 
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
@@ -5326,14 +5301,6 @@
     }
 
     // Arms the afterprint cleanup for the given job and opens the print dialog.
-    // Phones and tablets (iPhone, iPad, Android): printing from a hidden frame is
-    // unreliable there (iOS prints the main page instead), so they print in-page.
-    function isMobilePrintDevice() {
-      var ua = navigator.userAgent || "";
-      if (/iPhone|iPad|iPod|Android|Mobile/i.test(ua)) return true;
-      return navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
-    }
-
     function startPrintForJob(jobId) {
       if (jobId !== activePrintJobId) return;
       detachActivePrintHandlers();
@@ -5345,15 +5312,7 @@
           if (jobId === activePrintJobId) closeMobilePrintView();
         }, 150);
       };
-      // Phones (Android Chrome, iOS Safari): window.print() returns at once and
-      // "afterprint" fires before the print sheet has captured the page, so
-      // clearing the receipt then prints a blank or wrong page. There the receipt
-      // stays on screen until the user taps "گەڕانەوە" in the toolbar.
-      if (!isMobilePrintDevice()) {
-        window.addEventListener("afterprint", activePrintAfterHandler);
-      } else {
-        activePrintAfterHandler = null;
-      }
+      window.addEventListener("afterprint", activePrintAfterHandler);
 
       // If the browser never opens its print dialog, return to the app instead of
       // leaving the receipt on screen.
@@ -5374,9 +5333,7 @@
       activePrintStartTimer = setTimeout(function() {
         activePrintStartTimer = null;
         window.removeEventListener("beforeprint", onBefore);
-        // Mobile browsers often do not report the print sheet; never close the
-        // receipt under an open sheet there (a tap on the receipt goes back).
-        if (!dialogOpened && jobId === activePrintJobId && !isMobilePrintDevice()) {
+        if (!dialogOpened && jobId === activePrintJobId) {
           closeMobilePrintView();
           showToast("پەنجەرەی چاپ نەکرایەوە، تکایە دووبارە دوگمەی چاپ دابگرە.");
         }
@@ -5391,7 +5348,6 @@
     });
     document.addEventListener("click", function(ev) {
       if (!document.body.classList.contains("is-printing-mobile")) return;
-      if (isMobilePrintDevice()) return;
       var rEl = document.getElementById("receipt");
       if (rEl && rEl.contains(ev.target)) closeMobilePrintView();
     });
@@ -5433,10 +5389,6 @@
       try {
         closeMobilePrintView();
       } catch (e) {}
-      if (isMobilePrintDevice()) {
-        printHtmlDocumentInPage(htmlString);
-        return;
-      }
       try {
         var fr = getPrintFrame();
         var w = fr.contentWindow;

@@ -1583,7 +1583,7 @@
 
     body.is-printing-mobile {
       background: #ffffff !important;
-      padding-top: 62px !important;
+      padding-top: 0 !important;
       overflow: auto !important;
       height: auto !important;
     }
@@ -1592,9 +1592,7 @@
       display: block !important;
     }
 
-    body.is-printing-mobile .mobile-print-toolbar {
-      display: flex !important;
-    }
+
 
     @media print {
       html, body {
@@ -1606,13 +1604,18 @@
         height: auto !important;
         overflow: visible !important;
       }
-      .no-print,
+      /* Hide the app only while a receipt/report is being printed;
+         a plain Ctrl+P on the page prints the page instead of a blank sheet. */
+      body.is-printing-mobile .no-print,
       .mobile-print-toolbar,
       #toast-banner,
       #custom-modal-backdrop {
         display: none !important;
       }
-      #receipt {
+      body:not(.is-printing-mobile) #receipt {
+        display: none !important;
+      }
+      body.is-printing-mobile #receipt {
         display: block !important;
         width: 100% !important;
         max-width: 100% !important;
@@ -4958,11 +4961,6 @@
     </div>
   </div>
 
-  <div id="mobile-print-toolbar" class="mobile-print-toolbar">
-    <button type="button" onclick="window.print()" style="background:#16a34a; color:#fff; border:none; padding:8px 16px; border-radius:8px; font-weight:800; font-size: 13.3px; cursor:pointer;">چاپکردن / PDF</button>
-    <span style="font-size: 12.35px; font-weight:700;">پێشبینینی چاپکردن</span>
-    <button type="button" onclick="closeMobilePrintView()" style="background:#ef4444; color:#fff; border:none; padding:8px 14px; border-radius:8px; font-weight:800; font-size: 13.3px; cursor:pointer;">گەڕانەوە</button>
-  </div>
   <div id="receipt"></div>
 
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -5244,7 +5242,27 @@
       return openCustomDialog({ mode: "confirm", title: title || "دڵنیابوونەوە", message: message, okText: "بەڵێ، دڵنیام", cancelText: "نەخێر" });
     }
 
+    // Print state: only one print job is active at a time. Every job gets an id;
+    // callbacks of an older job (timers, afterprint) are ignored once a newer job
+    // starts or the view is closed, so they can never wipe a newer receipt.
+    var activePrintJobId = 0;
+    var activePrintAfterHandler = null;
+    var activePrintStartTimer = null;
+
+    function detachActivePrintHandlers() {
+      if (activePrintAfterHandler) {
+        window.removeEventListener("afterprint", activePrintAfterHandler);
+        activePrintAfterHandler = null;
+      }
+      if (activePrintStartTimer) {
+        clearTimeout(activePrintStartTimer);
+        activePrintStartTimer = null;
+      }
+    }
+
     function closeMobilePrintView() {
+      activePrintJobId++;
+      detachActivePrintHandlers();
       document.body.classList.remove("is-printing-mobile");
       var receiptEl = document.getElementById("receipt");
       if (receiptEl) {
@@ -5253,7 +5271,142 @@
       }
     }
 
+    function waitForImagesIn(containerEl, timeoutMs) {
+      return new Promise(function(resolve) {
+        var imgs = containerEl ? containerEl.querySelectorAll("img") : [];
+        var pending = 0;
+        var finished = false;
+        var finish = function() {
+          if (finished) return;
+          finished = true;
+          resolve();
+        };
+        var onDone = function() {
+          pending--;
+          if (pending <= 0) finish();
+        };
+        for (var i = 0; i < imgs.length; i++) {
+          var img = imgs[i];
+          if (img.complete) continue;
+          pending++;
+          img.addEventListener("load", onDone, { once: true });
+          img.addEventListener("error", onDone, { once: true });
+        }
+        if (pending === 0) {
+          finish();
+          return;
+        }
+        setTimeout(finish, timeoutMs || 4000);
+      });
+    }
+
+    // Arms the afterprint cleanup for the given job and opens the print dialog.
+    function startPrintForJob(jobId) {
+      if (jobId !== activePrintJobId) return;
+      detachActivePrintHandlers();
+
+      activePrintAfterHandler = function() {
+        if (jobId !== activePrintJobId) return;
+        detachActivePrintHandlers();
+        setTimeout(function() {
+          if (jobId === activePrintJobId) closeMobilePrintView();
+        }, 150);
+      };
+      window.addEventListener("afterprint", activePrintAfterHandler);
+
+      // If the browser never opens its print dialog, return to the app instead of
+      // leaving the receipt on screen.
+      var dialogOpened = false;
+      var onBefore = function() { dialogOpened = true; };
+      window.addEventListener("beforeprint", onBefore, { once: true });
+
+      try {
+        window.focus();
+        window.print();
+      } catch (err) {
+        console.error("Print error:", err);
+        window.removeEventListener("beforeprint", onBefore);
+        if (jobId === activePrintJobId) closeMobilePrintView();
+        return;
+      }
+
+      activePrintStartTimer = setTimeout(function() {
+        activePrintStartTimer = null;
+        window.removeEventListener("beforeprint", onBefore);
+        if (!dialogOpened && jobId === activePrintJobId) {
+          closeMobilePrintView();
+          showToast("پەنجەرەی چاپ نەکرایەوە، تکایە دووبارە دوگمەی چاپ دابگرە.");
+        }
+      }, 2500);
+    }
+
+    // Escape, or a click on the receipt after the dialog closed, returns to the app.
+    document.addEventListener("keydown", function(ev) {
+      if (ev.key === "Escape" && document.body.classList.contains("is-printing-mobile")) {
+        closeMobilePrintView();
+      }
+    });
+    document.addEventListener("click", function(ev) {
+      if (!document.body.classList.contains("is-printing-mobile")) return;
+      var rEl = document.getElementById("receipt");
+      if (rEl && rEl.contains(ev.target)) closeMobilePrintView();
+    });
+
+    // "Print" button in the preview toolbar: print the receipt that is shown again.
+    function reprintMobilePrintView() {
+      if (!document.body.classList.contains("is-printing-mobile")) {
+        window.print();
+        return;
+      }
+      startPrintForJob(activePrintJobId);
+    }
+
+    // Fast path: print the receipt from a small hidden frame that holds only the
+    // receipt, so the browser does not have to lay out the whole app for printing.
+    var printFrameEl = null;
+
+    function getPrintFrame() {
+      if (printFrameEl && document.body.contains(printFrameEl)) return printFrameEl;
+      var fr = document.createElement("iframe");
+      fr.setAttribute("aria-hidden", "true");
+      fr.setAttribute("tabindex", "-1");
+      fr.title = "print";
+      fr.style.cssText = "position:fixed;left:-10000px;top:0;width:800px;height:600px;border:0;opacity:0;pointer-events:none;";
+      document.body.appendChild(fr);
+      printFrameEl = fr;
+      return fr;
+    }
+
+    function cleanPrintHtml(htmlString) {
+      var parsed = new DOMParser().parseFromString(htmlString, "text/html");
+      var scripts = parsed.querySelectorAll("script");
+      for (var i = 0; i < scripts.length; i++) scripts[i].parentNode.removeChild(scripts[i]);
+      if (!parsed.documentElement.getAttribute("dir")) parsed.documentElement.setAttribute("dir", "rtl");
+      return "<!DOCTYPE html>" + parsed.documentElement.outerHTML;
+    }
+
     function printHtmlDocumentSafe(htmlString) {
+      try {
+        closeMobilePrintView();
+      } catch (e) {}
+      try {
+        var fr = getPrintFrame();
+        var w = fr.contentWindow;
+        var d = w.document;
+        d.open();
+        d.write(cleanPrintHtml(htmlString));
+        d.close();
+        w.focus();
+        w.print();
+        return;
+      } catch (err) {
+        console.error("Frame print failed, using page print:", err);
+      }
+      printHtmlDocumentInPage(htmlString);
+    }
+
+    // Fallback: show the receipt inside the page and print the page.
+    function printHtmlDocumentInPage(htmlString) {
       try {
         closeMobilePrintView();
       } catch (e) {}
@@ -5263,6 +5416,8 @@
         window.print();
         return;
       }
+
+      var jobId = activePrintJobId;
 
       var parser = new DOMParser();
       var parsedDoc = parser.parseFromString(htmlString, "text/html");
@@ -5278,37 +5433,48 @@
         scripts[s].parentNode.removeChild(scripts[s]);
       }
 
-      var isTicket = !!bodyClone.querySelector(".box");
+      // Ticket frame only for a single receipt; a multi-receipt document frames each page itself.
+      var isTicket = bodyClone.querySelectorAll(".box").length === 1 && !bodyClone.querySelector(".receipt-page") && !bodyClone.querySelector(".rcpt");
       receiptEl.classList.toggle("receipt-ticket-mode", isTicket);
       receiptEl.innerHTML = stylesHtml + bodyClone.innerHTML;
 
       document.body.classList.add("is-printing-mobile");
       window.scrollTo(0, 0);
 
-      var safetyTimer = setTimeout(function() {
-        if (document.body.classList.contains("is-printing-mobile")) {
-          closeMobilePrintView();
-        }
-      }, 15000);
+      // Open the print dialog right now, still inside the user's click:
+      // Safari ignores window.print() when it is called later from a timer.
+      // The logo is preloaded as a data URL (see preloadReceiptLogo), so it is ready.
+      void receiptEl.offsetHeight;
+      startPrintForJob(jobId);
+    }
 
-      var cleanupAfterPrint = function() {
-        clearTimeout(safetyTimer);
-        window.removeEventListener("afterprint", cleanupAfterPrint);
-        setTimeout(function() {
-          closeMobilePrintView();
-        }, 150);
-      };
-      window.addEventListener("afterprint", cleanupAfterPrint, { once: true });
-
-      setTimeout(function() {
-        try {
-          window.focus();
-          window.print();
-        } catch (err) {
-          console.error("Print error:", err);
-          closeMobilePrintView();
+    // Joins several receipts into one document, one receipt per printed page,
+    // so the whole batch prints from a single print dialog.
+    function buildCombinedReceiptsHtmlDocument(list, logoUrl) {
+      var parser = new DOMParser();
+      var stylesHtml = "";
+      var pagesHtml = "";
+      for (var i = 0; i < list.length; i++) {
+        var docHtml = buildSingleReceiptHtmlDocument(list[i], logoUrl, i + 1, list.length);
+        var parsed = parser.parseFromString(docHtml, "text/html");
+        if (i === 0) {
+          var styleTags = parsed.querySelectorAll("style");
+          for (var s = 0; s < styleTags.length; s++) stylesHtml += styleTags[s].innerHTML;
         }
-      }, 320);
+        var scripts = parsed.body.querySelectorAll("script");
+        for (var k = 0; k < scripts.length; k++) scripts[k].parentNode.removeChild(scripts[k]);
+        pagesHtml += "<div class='receipt-page'>" + parsed.body.innerHTML + "</div>";
+      }
+      var extraCss =
+        ".receipt-page{margin:0 0 18px 0;}" +
+        "@media print{" +
+          ".receipt-page{break-after:page;page-break-after:always;break-inside:avoid;page-break-inside:avoid;margin:0;}" +
+          ".receipt-page:last-child{break-after:auto;page-break-after:auto;}" +
+          ".receipt-page .box{border:1.5px solid #000 !important;max-width:440px !important;margin:0 auto !important;padding:16px !important;}" +
+          ".receipt-page .rcpt{margin:0 auto !important;}" +
+        "}";
+      return "<!DOCTYPE html><html lang='ckb' dir='rtl'><head><meta charset='UTF-8' /><title>پسوولەکان</title><style>" +
+        stylesHtml + extraCss + "</style></head><body>" + pagesHtml + "</body></html>";
     }
 
     function showToast(msg) {
@@ -6839,7 +7005,7 @@
 
       var hasFinance = currentUser ? canSeeFinance(currentUser.roles) : false;
       var activeLogo = getActiveLogoSrc();
-      var logoUrl = activeLogo.indexOf("data:") === 0 ? activeLogo : new URL(activeLogo, window.location.href).href;
+      var logoUrl = getReceiptLogoUrl();
       var sumKg = 0;
       var sumTotal = 0;
       var rowsHtml = "";
@@ -6904,85 +7070,152 @@
     }
 
     function buildSingleReceiptHtmlDocument(r, logoUrl, indexNum, totalCount) {
-      var bk = getOrderKgBreakdown(r);
-      var detailsHtml = "";
-      if (bk.red > 0 || bk.white > 0) {
-        if (bk.red > 0) {
-          var rp = parseFloat(r.redPrice) || websiteSettings.defaultRedPrice || 12000;
-          detailsHtml += "<p><strong>ماسی گۆشت سوور:</strong> " + escapeHtml(bk.red) + " کیلۆ × " + escapeHtml(rp) + " = " + escapeHtml(formatNumber(bk.red * rp)) + "</p>";
-        }
-        if (bk.white > 0) {
-          var wp = parseFloat(r.whitePrice) || websiteSettings.defaultWhitePrice || 8500;
-          detailsHtml += "<p><strong>ماسی گۆشت سپی:</strong> " + escapeHtml(bk.white) + " کیلۆ × " + escapeHtml(wp) + " = " + escapeHtml(formatNumber(bk.white * wp)) + "</p>";
-        }
-      } else {
-        detailsHtml += "<p><strong>جۆری کاڵا:</strong> " + escapeHtml(r.item || "") + "</p>" +
-          "<p><strong>کیلۆ:</strong> " + escapeHtml(r.kg != null ? r.kg : 0) + "</p>" +
-          "<p><strong>نرخ:</strong> " + escapeHtml(r.price != null ? r.price : 0) + "</p>";
-      }
-
-      var discountVal = parseFloat(r.discount) || 0;
-      var titleStr = "پسوولەی ئۆردەر (" + indexNum + " لە " + totalCount + ")";
+      r = r || {};
       var activeReceiptSrc = (websiteSettings && websiteSettings._previewReceipt) ? Object.assign({}, websiteSettings, websiteSettings._previewReceipt) : websiteSettings;
       var styleMode = (activeReceiptSrc && activeReceiptSrc.receiptStyle) ? activeReceiptSrc.receiptStyle : "classic";
       var primaryCol = (activeReceiptSrc && activeReceiptSrc.primaryColor) ? activeReceiptSrc.primaryColor : "#0f172a";
-      var accentCol = (activeReceiptSrc && activeReceiptSrc.accentColor) ? activeReceiptSrc.accentColor : "#0b8457";
       var brandName = (activeReceiptSrc && activeReceiptSrc.brandTitle) ? activeReceiptSrc.brandTitle : "هەوارگەی مام غەریب";
       var extraHdr = (activeReceiptSrc && activeReceiptSrc.receiptHeaderText) ? activeReceiptSrc.receiptHeaderText : "";
-      var extraFtr = (activeReceiptSrc && activeReceiptSrc.receiptFooterText) ? activeReceiptSrc.receiptFooterText : "";
-      var rRadius = activeReceiptSrc && activeReceiptSrc.logoRadius != null ? activeReceiptSrc.logoRadius : 10;
+      var extraFtr = (activeReceiptSrc && activeReceiptSrc.receiptFooterText) ? activeReceiptSrc.receiptFooterText : "سوپاس بۆ متمانەتان — " + brandName;
 
-      var boxCss = "border:2px solid #000;padding:20px;max-width:440px;margin:0 auto;background:#fff;border-radius:4px;";
-      var logoCss = "text-align:center;border-bottom:1.5px dashed #000;padding-bottom:10px;margin-bottom:14px;";
-      var totalCss = "font-size: 17.1px;font-weight:800;color:#000;";
+      function num(v) { return parseFloat(v) || 0; }
+      function money(v) { return escapeHtml(formatNumber(num(v))); }
+      function pad2(n) { return (n < 10 ? "0" : "") + n; }
 
-      if (styleMode === "modern") {
-        boxCss = "border:2px solid " + accentCol + ";border-top:6px solid " + primaryCol + ";padding:20px;max-width:460px;margin:0 auto;background:#fff;border-radius:14px;box-shadow:0 8px 24px rgba(15,23,42,0.08);";
-        logoCss = "text-align:center;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px;margin-bottom:14px;";
-        totalCss = "font-size: 17.1px;font-weight:800;color:" + primaryCol + ";background:#f0fdf4;padding:8px 12px;border-radius:8px;border-right:4px solid " + accentCol + ";";
-      } else if (styleMode === "thermal") {
-        boxCss = "border:1px dashed #334155;padding:12px;max-width:300px;margin:0 auto;background:#fff;font-size: 11.88px;";
-        logoCss = "text-align:center;border-bottom:1px dashed #334155;padding-bottom:8px;margin-bottom:10px;";
-        totalCss = "font-size: 14.25px;font-weight:900;color:#000;";
+      // Item lines: new orders keep r.items; older ones only red/white kilos or a single item.
+      var lines = [];
+      if (Array.isArray(r.items) && r.items.length) {
+        for (var i = 0; i < r.items.length; i++) {
+          var it = r.items[i] || {};
+          var q = num(it.qty), p = num(it.price);
+          lines.push({ name: it.name || it.nameEn || it.key || "", qty: q, unit: it.unit || "", price: p, total: it.subtotal != null ? num(it.subtotal) : q * p });
+        }
+      } else {
+        var bk = getOrderKgBreakdown(r);
+        var redKg = num(bk.red), whiteKg = num(bk.white);
+        if (redKg > 0) {
+          var rp = num(r.redPrice) || websiteSettings.defaultRedPrice || 12000;
+          lines.push({ name: "ماسی گۆشت سوور", qty: redKg, unit: "کیلۆ", price: rp, total: redKg * rp });
+        }
+        if (whiteKg > 0) {
+          var wp = num(r.whitePrice) || websiteSettings.defaultWhitePrice || 8500;
+          lines.push({ name: "ماسی گۆشت سپی", qty: whiteKg, unit: "کیلۆ", price: wp, total: whiteKg * wp });
+        }
+        if (!lines.length && (r.item || num(r.kg) > 0)) {
+          lines.push({ name: r.item || "", qty: num(r.kg), unit: "کیلۆ", price: num(r.price), total: num(r.kg) * num(r.price) });
+        }
       }
+
+      var itemsSubtotal = 0;
+      var rowsHtml = "";
+      for (var j = 0; j < lines.length; j++) {
+        var ln = lines[j];
+        itemsSubtotal += ln.total;
+        rowsHtml += "<tr><td class='c-no'>" + (j + 1) + "</td>" +
+          "<td class='c-item'>" + escapeHtml(ln.name) + "</td>" +
+          "<td class='c-qty'>" + escapeHtml(formatNumber(ln.qty)) + (ln.unit ? " " + escapeHtml(ln.unit) : "") + "</td>" +
+          "<td class='c-num'>" + money(ln.price) + "</td>" +
+          "<td class='c-num'>" + money(ln.total) + "</td></tr>";
+      }
+      if (!rowsHtml) rowsHtml = "<tr><td colspan='5' class='c-empty'>—</td></tr>";
+
+      // Order time: from when the order was created, if known.
+      var timeStr = "";
+      var ts = num(r.createdAt) || num(r.updatedAt);
+      if (ts > 0) {
+        var dt = new Date(ts);
+        if (!isNaN(dt.getTime())) timeStr = pad2(dt.getHours()) + ":" + pad2(dt.getMinutes());
+      }
+
+      var addressParts = [];
+      if (r.city) addressParts.push(String(r.city));
+      if (r.neighborhood) addressParts.push(String(r.neighborhood));
+      if (r.address) addressParts.push(String(r.address));
+      var invoiceNo = r.referenceNumber || (r.id ? String(r.id).replace(/^local_/, "").slice(-6).toUpperCase() : "");
+
+      function infoRow(label, value, ltr) {
+        if (value == null || String(value).trim() === "") return "";
+        return "<div class='row'><span class='k'>" + escapeHtml(label) + "</span><span class='dots'></span><span class='colon'>:</span><span class='v" + (ltr ? " mono" : "") + "'" + (ltr ? " dir='ltr'" : "") + ">" + escapeHtml(value) + "</span></div>";
+      }
+      function sumRow(label, value, cls) {
+        return "<div class='sum " + (cls || "") + "'><span>" + escapeHtml(label) + "</span><span>" + value + "</span></div>";
+      }
+
+      var deliveryVal = num(r.delivery);
+      var discountVal = num(r.discount);
+      var paidVal = num(r.paidAmount);
+      var extraHtml = "";
+      if (Array.isArray(r.extraCosts)) {
+        for (var e = 0; e < r.extraCosts.length; e++) {
+          var ec = r.extraCosts[e] || {};
+          if (num(ec.amount)) extraHtml += sumRow(ec.name || "تێچووی زیادە", money(ec.amount));
+        }
+      }
+      var totalVal = getOrderTotal(r);
+
+      var isThermal = styleMode === "thermal";
+      var titleStr = "پسوولەی ئۆردەر" + (totalCount > 1 ? " (" + indexNum + " لە " + totalCount + ")" : "");
 
       return (
         "<!DOCTYPE html><html lang='ckb' dir='rtl'><head><meta charset='UTF-8' /><title>" + escapeHtml(titleStr) + "</title>" +
         "<style>" +
-        "body{font-family:system-ui,-apple-system,sans-serif;margin:0;padding:16px;color:#0f172a;background:#fff;}" +
-        ".box{" + boxCss + "}" +
-        ".logo{" + logoCss + "}" +
-        ".logo img{max-width:70px;height:auto;display:block;margin:0 auto 6px;border-radius:" + rRadius + "px;}" +
-        ".r-brand{font-weight:800;font-size: 14.25px;color:" + primaryCol + ";}" +
-        ".r-extra-hdr{font-size: 11.4px;color:#475569;margin-top:3px;font-weight:600;}" +
-        "p{margin:6px 0;font-size: 13.3px;}" +
-        "hr{border:0;border-top:1px dashed #cbd5e1;margin:10px 0;}" +
-        ".total{" + totalCss + "}" +
-        ".r-footer{margin-top:12px;padding-top:8px;border-top:1px dashed #cbd5e1;text-align:center;font-size: 11.88px;color:#475569;font-weight:700;}" +
-        ".meta-step{font-size: 11.4px;color:#334155;text-align:left;margin-bottom:8px;font-weight:700;}" +
-        "@media print{body{padding:0;}.box{border:none;max-width:100%;box-shadow:none;}.meta-step{display:none;}}" +
-        "</style></head><body><div class='box'>" +
-        "<div class='meta-step'>" + escapeHtml(titleStr) + "</div>" +
-        "<div class='logo'>" +
-          "<img src='" + escapeHtml(logoUrl) + "' alt='Logo' onerror=\"this.style.display='none'\" />" +
-          "<div class='r-brand'>" + escapeHtml(brandName) + "</div>" +
-          (extraHdr ? ("<div class='r-extra-hdr'>" + escapeHtml(extraHdr) + "</div>") : "") +
+        "body{margin:0;padding:12px;background:#fff;color:#111;}" +
+        ".rcpt{font-family:'Noto Sans Arabic','Geeza Pro',Tahoma,system-ui,sans-serif;letter-spacing:0;font-size:" + (isThermal ? "11.5px" : "13px") + ";line-height:1.55;color:#111;max-width:" + (isThermal ? "300px" : "720px") + ";margin:0 auto;direction:rtl;text-align:right;}" +
+        ".rcpt .hd{text-align:center;margin-bottom:10px;}" +
+        ".rcpt .hd img{max-width:" + (isThermal ? "70px" : "90px") + ";max-height:90px;height:auto;display:block;margin:0 auto 4px;}" +
+        ".rcpt .brand{font-weight:800;font-size:1.05em;color:" + primaryCol + ";}" +
+        ".rcpt .title{font-weight:800;font-size:1.15em;margin-top:4px;}" +
+        ".rcpt .hdr-extra{font-size:.9em;color:#333;margin-top:2px;}" +
+        ".rcpt .row{display:flex;align-items:baseline;gap:4px;margin:1px 0;}" +
+        ".rcpt .row .k{white-space:nowrap;font-weight:700;}" +
+        ".rcpt .row .dots{flex:1 1 auto;border-bottom:1.5px dotted #555;transform:translateY(-4px);min-width:16px;}" +
+        ".rcpt .row .v{white-space:pre-wrap;}" +
+        ".rcpt .row .colon{font-weight:700;padding:0 2px;}" +
+        ".rcpt .mono,.rcpt .c-num,.rcpt .c-no,.rcpt .sum span:last-child{font-family:'Courier New',Courier,monospace;font-weight:700;}" +
+        ".rcpt .sep{border:0;border-top:1.5px dashed #333;margin:8px 0;}" +
+        ".rcpt table{width:100% !important;min-width:0 !important;max-width:100% !important;border-collapse:collapse !important;table-layout:auto !important;background:transparent !important;box-shadow:none !important;margin:0 !important;}" +
+        ".rcpt thead,.rcpt tbody,.rcpt tr{background:transparent !important;}" +
+        ".rcpt th{font-weight:800 !important;text-align:right;padding:4px 3px !important;border:0 !important;border-bottom:1.5px dashed #333 !important;background:transparent !important;color:#111 !important;position:static !important;font-size:1em !important;white-space:nowrap;}" +
+        ".rcpt td{padding:5px 3px !important;vertical-align:top;border:0 !important;background:transparent !important;color:#111 !important;font-size:1em !important;}" +
+        ".rcpt .c-no{width:28px;}" +
+        ".rcpt .c-qty{white-space:nowrap;}" +
+        ".rcpt .c-num{text-align:left;white-space:nowrap;direction:ltr;}" +
+        ".rcpt th.c-num{text-align:left;}" +
+        ".rcpt th,.rcpt th.c-num,.rcpt th.c-no{font-family:'Noto Sans Arabic','Geeza Pro',Tahoma,system-ui,sans-serif !important;}" +
+        ".rcpt .c-empty{text-align:center;color:#666;}" +
+        ".rcpt .sum{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1.5px dashed #333;}" +
+        ".rcpt .sum span:last-child{direction:ltr;}" +
+        ".rcpt .sum.total{font-weight:900;font-size:1.15em;}" +
+        ".rcpt .ft{text-align:center;margin-top:12px;font-size:.95em;color:#222;}" +
+        "@media print{body{padding:0;}@page{size:A4 portrait;margin:10mm;}}" +
+        "</style></head><body><div class='rcpt'>" +
+        "<div class='hd'>" +
+          (logoUrl ? "<img src='" + escapeHtml(logoUrl) + "' alt='' onerror=\"this.style.display='none'\" />" : "") +
+          "<div class='brand'>" + escapeHtml(brandName) + "</div>" +
+          (extraHdr ? "<div class='hdr-extra'>" + escapeHtml(extraHdr) + "</div>" : "") +
+          "<div class='title'>" + escapeHtml(titleStr) + "</div>" +
         "</div>" +
-        "<p><strong>بەروار:</strong> " + escapeHtml(r.date || "") + "</p>" +
-        "<p><strong>ناو:</strong> " + escapeHtml(r.name || "") + "</p>" +
-        "<p><strong>ژمارەی تەلەفۆن:</strong> " + escapeHtml(r.phone || "") + "</p>" +
-        "<p><strong>ناونیشان:</strong> " + escapeHtml(r.address || "") + "</p>" +
-        (r.note ? ("<p><strong>تێبینی:</strong> " + escapeHtml(r.note) + "</p>") : "") +
-        "<hr />" +
-        detailsHtml +
-        "<p><strong>نرخی گەیاندن:</strong> " + escapeHtml(r.delivery != null ? r.delivery : 0) + "</p>" +
-        "<p><strong>داشکاندن:</strong> " + escapeHtml(formatNumber(discountVal)) + "</p>" +
-        "<hr />" +
-        "<p class='total'><strong>کۆی گشتی:</strong> " + escapeHtml(formatNumber(getOrderTotal(r))) + "</p>" +
-        (extraFtr ? ("<div class='r-footer'>" + escapeHtml(extraFtr) + "</div>") : "") +
-        "</div>" +
-        "<script>window.addEventListener('load',function(){setTimeout(function(){try{window.focus();window.print();}catch(e){}},220);});<\/script>" +
-        "</body></html>"
+        infoRow("ناو", r.name) +
+        infoRow("ژمارەی تەلەفۆن", r.phone, true) +
+        infoRow("ناونیشان", addressParts.join(" - ")) +
+        infoRow("ناوی کاشێر", r.createdBy) +
+        infoRow("ژمارەی پسوولە", invoiceNo, true) +
+        infoRow("بەرواری داواکاری", r.date, true) +
+        infoRow("کات", timeStr, true) +
+        infoRow("تێبینی", r.note) +
+        "<hr class='sep' />" +
+        "<table><thead><tr><th class='c-no'>ژ.</th><th>کاڵا</th><th>بڕ</th><th class='c-num'>نرخ</th><th class='c-num'>کۆ</th></tr></thead>" +
+        "<tbody>" + rowsHtml + "</tbody></table>" +
+        "<hr class='sep' />" +
+        sumRow("کۆی کاڵاکان", money(itemsSubtotal)) +
+        sumRow("نرخی گەیاندن", money(deliveryVal)) +
+        extraHtml +
+        (discountVal ? sumRow("داشکاندن", money(discountVal)) : "") +
+        sumRow("کۆی گشتی", money(totalVal), "total") +
+        (paidVal ? sumRow("پارەی دراو", money(paidVal)) : "") +
+        (paidVal && totalVal - paidVal > 0.5 ? sumRow("ماوە", money(totalVal - paidVal)) : "") +
+        (extraFtr ? "<div class='ft'>" + escapeHtml(extraFtr) + "</div>" : "") +
+        "</div></body></html>"
       );
     }
 
@@ -7079,7 +7312,7 @@
 
       clearSequentialPrintTimers();
       var activeLogo = getActiveLogoSrc();
-      var logoUrl = activeLogo.indexOf("data:") === 0 ? activeLogo : new URL(activeLogo, window.location.href).href;
+      var logoUrl = getReceiptLogoUrl();
 
       if (listToPrint.length === 1) {
         printHtmlDocumentSafe(buildSingleReceiptHtmlDocument(listToPrint[0], logoUrl, 1, 1));
@@ -7087,27 +7320,11 @@
         return;
       }
 
-      uiConfirm("دەتەوێت " + listToPrint.length + " پسوولەی دیاریکراو یەک لە دوای یەک بکرێنەوە بۆ چاپکردن؟\n(هەر پسوولەیەک بە شێوەی جیا و سەربەخۆ دەکرێتەوە)").then(function(ok) {
+      uiConfirm("دەتەوێت " + listToPrint.length + " پسوولەی دیاریکراو چاپ بکەیت؟\n(هەموویان پێکەوە لە یەک پەنجەرەی چاپدا، هەر پسوولەیەک لە پەڕەیەکی جیادا)").then(function(ok) {
         if (!ok) return;
-        showToast("دەستپێکردنی چاپکردنی " + listToPrint.length + " پسوولە یەک بە دوای یەک...");
+        showToast("ئامادەکردنی " + listToPrint.length + " پسوولە بۆ چاپکردن...");
         logActivity(actionLabel || "چاپکردنی کۆمەڵە پسوولە", "ژمارەی پسوولە: " + listToPrint.length);
-
-        var idx = 0;
-        function triggerNextReceipt() {
-          if (idx >= listToPrint.length) {
-            showToast("هەموو " + listToPrint.length + " پسوولەکە کرانەوە.");
-            return;
-          }
-          var currentItem = listToPrint[idx];
-          var currentStep = idx + 1;
-          idx++;
-          printHtmlDocumentSafe(buildSingleReceiptHtmlDocument(currentItem, logoUrl, currentStep, listToPrint.length));
-          if (idx < listToPrint.length) {
-            var t = setTimeout(triggerNextReceipt, 2400);
-            sequentialPrintTimers.push(t);
-          }
-        }
-        triggerNextReceipt();
+        printHtmlDocumentSafe(buildCombinedReceiptsHtmlDocument(listToPrint, logoUrl));
       });
     }
 
@@ -7125,7 +7342,7 @@
 
       var hasFinance = currentUser ? canSeeFinance(currentUser.roles) : false;
       var activeLogo = getActiveLogoSrc();
-      var logoUrl = activeLogo.indexOf("data:") === 0 ? activeLogo : new URL(activeLogo, window.location.href).href;
+      var logoUrl = getReceiptLogoUrl();
       var sumKg = 0;
       var sumTotal = 0;
       var rowsHtml = "";
@@ -7198,7 +7415,7 @@
 
       var hasFinance = currentUser ? canSeeFinance(currentUser.roles) : false;
       var activeLogo = getActiveLogoSrc();
-      var logoUrl = activeLogo.indexOf("data:") === 0 ? activeLogo : new URL(activeLogo, window.location.href).href;
+      var logoUrl = getReceiptLogoUrl();
       var sumKg = 0;
       var sumTotal = 0;
       var rowsHtml = "";
@@ -7328,11 +7545,50 @@
       });
     }
 
+    // Keeps the receipt logo in the browser cache so printing can start at once.
+    var preloadedReceiptLogo = null;
+    var preloadedReceiptLogoFor = "";
+    var receiptLogoDataUrl = "";
+    var receiptLogoDataUrlFor = "";
+    function preloadReceiptLogo() {
+      try {
+        var src = getActiveLogoSrc();
+        if (!src || src === preloadedReceiptLogoFor) return;
+        preloadedReceiptLogoFor = src;
+        if (src.indexOf("data:") === 0) {
+          receiptLogoDataUrl = src;
+          receiptLogoDataUrlFor = src;
+          return;
+        }
+        var img = new Image();
+        img.onload = function() {
+          // Turn the logo into a data URL so a receipt can print it instantly.
+          try {
+            var c = document.createElement("canvas");
+            c.width = img.naturalWidth;
+            c.height = img.naturalHeight;
+            c.getContext("2d").drawImage(img, 0, 0);
+            receiptLogoDataUrl = c.toDataURL("image/png");
+            receiptLogoDataUrlFor = src;
+          } catch (e) {}
+        };
+        img.src = src;
+        preloadedReceiptLogo = img;
+      } catch (e) {}
+    }
+    function getReceiptLogoUrl() {
+      var src = getActiveLogoSrc();
+      if (receiptLogoDataUrl && receiptLogoDataUrlFor === src) return receiptLogoDataUrl;
+      preloadReceiptLogo();
+      return src.indexOf("data:") === 0 ? src : new URL(src, window.location.href).href;
+    }
+    window.addEventListener("load", function() { setTimeout(preloadReceiptLogo, 300); });
+
     function printSingleReceipt(docId) {
       var r = records.find(function(item) { return item.id === docId; });
       if (!r) return;
       var activeLogo = getActiveLogoSrc();
-      var logoUrl = activeLogo.indexOf("data:") === 0 ? activeLogo : new URL(activeLogo, window.location.href).href;
+      var logoUrl = getReceiptLogoUrl();
       printHtmlDocumentSafe(buildSingleReceiptHtmlDocument(r, logoUrl, 1, 1));
     }
 
@@ -8915,7 +9171,47 @@
       if (AO_MODE) aoEnterMode();
     }
 
+    var loginInProgress = false;
+    var LOGIN_CLOUD_TIMEOUT_MS = 12000;
+
+    // Shows a login message; falls back to the browser alert if the custom dialog fails.
+    function loginNotify(message) {
+      try {
+        uiAlert(message);
+      } catch (e) {
+        try { window.alert(message); } catch (e2) {}
+      }
+    }
+
+    function setLoginBusy(busy) {
+      loginInProgress = !!busy;
+      var btn = document.getElementById("login-btn");
+      if (!btn) return;
+      if (busy) {
+        if (!btn.getAttribute("data-idle-text")) btn.setAttribute("data-idle-text", btn.textContent);
+        btn.textContent = "چاوەڕێ بکە...";
+        btn.disabled = true;
+        btn.style.opacity = "0.7";
+      } else {
+        var idleText = btn.getAttribute("data-idle-text");
+        if (idleText) btn.textContent = idleText;
+        btn.disabled = false;
+        btn.style.opacity = "";
+      }
+    }
+
     function login() {
+      if (loginInProgress) return;
+      try {
+        loginInner();
+      } catch (err) {
+        console.error("Login error:", err);
+        setLoginBusy(false);
+        loginNotify("هەڵەیەک ڕوویدا لە کاتی چوونە ژوورەوە:\n" + ((err && err.message) || err));
+      }
+    }
+
+    function loginInner() {
       var uInp = document.getElementById("login-user");
       var pInp = document.getElementById("login-pass");
       var cb = document.getElementById("remember-me-cb");
@@ -8924,7 +9220,7 @@
       var rememberChecked = !!(cb && cb.checked);
 
       if (!username || !password) {
-        uiAlert("تکایە ناوی بەکارهێنەر و تێپەڕەوشە بنووسە");
+        loginNotify("تکایە ناوی بەکارهێنەر و تێپەڕەوشە بنووسە");
         return;
       }
 
@@ -8936,23 +9232,50 @@
       }
 
       if (!isCloudReady || !db) initFirebaseSafe();
-      if (isCloudReady && db) {
-        db.collection("users").doc(username).get().then(function(doc) {
-          if (doc.exists) {
-            var d = doc.data() || {};
-            if (d.pass === password && !d.deletedUsername) {
-              var rArr = normalizeRolesArray(d.roles || d.role);
-              completeLoginSession(username, { pass: d.pass, roles: rArr, perms: d.perms || null }, rememberChecked);
-              return;
-            }
-          }
-          uiAlert("ناوی بەکارهێنەر یان تێپەڕەوشە هەڵەیە");
-        }).catch(function() {
-          uiAlert("ناوی بەکارهێنەر یان تێپەڕەوشە هەڵەیە");
-        });
-      } else {
-        uiAlert("ناوی بەکارهێنەر یان تێپەڕەوشە هەڵەیە");
+      if (!isCloudReady || !db) {
+        loginNotify(acc
+          ? "تێپەڕەوشە هەڵەیە."
+          : "ئەم ئەکاونتە لەم ئامێرەدا نییە و پەیوەندی بە سێرڤەرەوە نییە.\nتکایە ئینتەرنێتەکەت بپشکنە و دووبارە هەوڵ بدەرەوە.");
+        return;
       }
+
+      // Cloud lookup with a visible busy state and a timeout, so the button never "does nothing".
+      setLoginBusy(true);
+      var settled = false;
+      var timeoutId = setTimeout(function() {
+        if (settled) return;
+        settled = true;
+        setLoginBusy(false);
+        loginNotify("سێرڤەر وەڵامی نەدایەوە.\nتکایە ئینتەرنێتەکەت بپشکنە و دووبارە هەوڵ بدەرەوە.");
+      }, LOGIN_CLOUD_TIMEOUT_MS);
+
+      db.collection("users").doc(username).get().then(function(doc) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeoutId);
+        setLoginBusy(false);
+        if (doc.exists) {
+          var d = doc.data() || {};
+          if (d.pass === password && !d.deletedUsername) {
+            var rArr = normalizeRolesArray(d.roles || d.role);
+            try {
+              completeLoginSession(username, { pass: d.pass, roles: rArr, perms: d.perms || null }, rememberChecked);
+            } catch (err) {
+              console.error("Login error:", err);
+              loginNotify("هەڵەیەک ڕوویدا لە کاتی چوونە ژوورەوە:\n" + ((err && err.message) || err));
+            }
+            return;
+          }
+        }
+        loginNotify("ناوی بەکارهێنەر یان تێپەڕەوشە هەڵەیە");
+      }).catch(function(err) {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeoutId);
+        setLoginBusy(false);
+        console.error("Login cloud error:", err);
+        loginNotify("نەتوانرا پەیوەندی بە سێرڤەرەوە بکرێت بۆ پشکنینی ئەکاونت.\nتکایە ئینتەرنێتەکەت بپشکنە و دووبارە هەوڵ بدەرەوە.");
+      });
     }
 
     function logout() {
@@ -14957,237 +15280,4 @@
   window.__i18nT = translateTextValue;
   window.__i18nAdd = function (lang, obj) { var m = DICT[lang]; if (!m) return; Object.keys(obj).forEach(function (k) { m[k] = obj[k]; }); };
   window.__i18nAdd("en", {"دەسەڵاتی تەواو": "Full access", "کاری ڕۆژانە": "Daily work", "داواکارییەکان": "Orders", "تۆمارکردنی داواکاری نوێ": "New order", "ڕادەستکردن بە شۆفێر": "Driver handover", "خزمەتگوزاری کڕیاران": "Customer service", "کۆگا و بەرهەم": "Stock & products", "بەرهەمەکان": "Products", "دارایی و ڕاپۆرت": "Finance & reports", "ڕاپۆرتەکان": "Reports", "بەڕێوەبردن": "Administration", "هەژمارەکان و دەسەڵات": "Accounts & permissions", "پۆلی کڕیاران": "Customer categories", "ئامرازەکان": "Utilities", "پوختەنما و کارتی ڕۆژانە": "Dashboard & daily cards", "کۆگا و کیلۆ": "Stock & kg", "پارەدان و گەیاندن": "Payment & delivery", "خەرجییەکان": "Expenses", "ژمێریاری مانگانە": "Monthly accounting", "ڕێکخستنەکانی ماڵپەڕ": "Website settings", "بەشی دیفیلۆپەر": "Developer", "کارتی کۆکراوەی ڕۆژانە بەپێی شار و کیلۆی کاڵا و ژمارەی ئۆردەر": "Daily summary cards by city, product kg and order count", "هیچ داواکارییەک نییە بۆ ئەم پاڵاوتنەی شار یان بەروارە.": "No orders for this city or date filter.", "گەڕان": "Search", "گەڕان بە ID یان ژمارەی پسوولە": "Search by ID or invoice number", "ناو، تەلەفۆن، ناونیشان...": "Name, phone, address...", "ڕادەستکردنی داواکاری بە شۆفێر": "Hand orders over to a driver", "ڕادەستکردنی نوێ": "New handover", "شۆفێر": "Driver", "هەموو داواکارییە ئامادەکان": "All ready orders", "هیچ داواکارییەکی ئامادە نییە بۆ ڕادەستکردن.": "No ready orders to hand over.", "ڕادەستکردن و خستنە سەر ڕێگا": "Hand over & send out", "پوختەی ئەمڕۆ": "Today's summary", "ڕادەستکردنی کراوە": "Open handovers", "داواکاری لای شۆفێران": "Orders with drivers", "پارەی چاوەڕوانکراو": "Expected cash", "پارەی وەرگیراوی ئەمڕۆ": "Cash received today", "داواکاری ئامادە بۆ ڕادەستکردن": "Orders ready for handover", "لیستی ڕادەستکردنەکان": "Handover list", "داواکاری": "Orders", "پارەی کۆکردنەوە": "Cash to collect", "پارەی وەرگیراو": "Cash received", "تکتی نوێ": "New ticket", "لە کاردایە": "In progress", "بەپەلە و کراوە": "Urgent & open", "چارەسەرکراوی ئەم مانگە": "Resolved this month", "کڕیار": "Customer", "تەلەفۆن": "Phone", "جۆر": "Type", "ژمارەی پسوولە (ئارەزوومەندانە)": "Invoice number (optional)", "گرنگی": "Priority", "بەرپرسیار": "Assignee", "تۆمارکردنی تکت": "Save ticket", "مێژووی ئەم کڕیارە": "This customer's history", "ناوی کڕیارێک بنووسە بۆ بینینی داواکارییەکانی.": "Type a customer name to see their orders.", "تکتەکان": "Tickets", "گەڕان...": "Search...", "زیادکردنی کاڵا بۆ کۆگا": "Add product to stock", "کاڵایەک کە هەیە بەڵام لە کۆگادا نییە": "A product not yet in stock", "کاڵای نوێ (ناوی نوێ)": "New product (new name)", "کاڵا": "Product", "ئەو بڕەی ئێستا بەردەستە": "Quantity available now", "ئاگاداری کاتێک کەمتر بوو لە (ئارەزوومەندانە)": "Alert when below (optional)", "زیادکردن یان دانانی کۆگا": "Add to or set stock", "بڕ (کیلۆ)": "Amount (kg)", "زیادکردن بۆ کۆگا (+)": "Add to stock (+)", "دانانی کۆی هاتوو بە ڕاستەوخۆ (=)": "Set total received (=)", "بۆ زیادکردنی کاڵای نوێ بۆ ئەم لیستە، لە بەشی «بەرهەمەکان» کاڵاکە زیاد بکە و «کۆگای خۆی هەیە» هەڵبژێرە.": "To add a new product to this list, add it under \"Products\" and choose \"Has its own stock\".", "کۆگای کاڵاکان": "Product stock", "یەکە": "Unit", "کۆی هاتوو": "Total received", "فرۆشراو": "Sold", "لە داواکاری چالاکدا": "In active orders", "ماوە": "Remaining", "مێژووی کۆگا": "Stock history", "بڕ": "Amount", "بۆ نموونە: ماسی بیاح": "e.g. Mullet fish", "کاڵای نوێ": "New product", "ناو (ئینگلیزی)": "Name (English)", "نرخ بۆ هەر کیلۆیەک (دینار)": "Price per kg (IQD)", "کۆگا": "Stock", "بڕی سەرەتایی بۆ زیادکردن بە کۆگا": "Initial quantity to add to stock", "ئاگاداری کاتێک کەمتر بوو لە": "Alert when below", "چالاکە (لە فۆڕمی داواکاریدا دەردەکەوێت)": "Active (shown in the order form)", "زیادکردنی کاڵا": "Add product", "فرۆشتنی ٣٠ ڕۆژی ڕابردوو": "Sales, last 30 days", "هیچ داتایەک نییە لەم ماوەیەدا.": "No data for this period.", "لیستی کاڵاکان": "Product list", "بۆ نموونە: 2": "e.g. 2", "0 = بێ ئاگاداری": "0 = no alert", "بۆ بەرواری": "To date", "٧ ڕۆژ": "7 days", "ئەم مانگە": "This month", "هەمووی": "All", "چاپ": "Print", "تەنیا داواکارییە وەرگیراوەکان (گەیەندراو) لە داهاتدا حیساب دەکرێن. داواکارییە چالاکەکان جیا پیشان دەدرێن.": "Only delivered orders count as revenue. Active orders are shown separately.", "داواکاری وەرگیراو": "Delivered orders", "داهات": "Revenue", "گەیاندن": "Delivery", "خەرجی": "Expenses", "قازانجی پوخت": "Net profit", "داواکاری چالاک": "Active orders", "نەگەیشتوو": "Not delivered", "بەپێی کاڵا": "By product", "بەپێی شار": "By city", "بەپێی شۆفێر": "By driver", "باشترین ١٠ کڕیار": "Top 10 customers", "ڕۆژ بە ڕۆژ": "Day by day", "بەڕێوەبردنی هەژمارەکان و دەسەڵاتەکان": "Manage accounts & permissions", "دەسەڵاتی سەرەتایی": "Starting permissions", "دوای دروستکردن، دەتوانیت بەش بە بەش دەسەڵاتەکان بگۆڕیت.": "After creating it, you can change permissions section by section.", "دەسەڵاتەکان": "Permissions", "تێپەڕەوشەی نوێ": "New password", "پۆلی نوێ": "New category", "ناوی پۆل": "Category name", "داشکاندنی خۆکار (%)": "Automatic discount (%)", "ڕەنگ": "Color", "زیادکردنی پۆل": "Add category", "پۆلەکان": "Categories", "پۆل": "Category", "کڕیاران": "Customers", "شار": "City", "کۆی کیلۆ": "Total kg", "کۆی کڕین": "Total purchases", "دوایین داواکاری": "Last order", "بۆ نموونە: VIP": "e.g. VIP", "گەڕان بە ناو یان تەلەفۆن...": "Search by name or phone...", "پاشەکەوتی تەواوی داتا (Backup)": "Full data backup", "هەموو داواکاری، خەرجی، کۆگا، ڕێکخستن، ڕادەستکردن و تکتەکان وەک فایلێکی JSON دادەبەزێنێت.": "Downloads all orders, expenses, stock, settings, handovers and tickets as one JSON file.", "داگرتنی Backup": "Download backup", "لیستی کڕیاران": "Customer list", "هەموو کڕیاران لەگەڵ تەلەفۆن، شار، ژمارەی داواکاری و کۆی کڕین وەک فایلی Excel.": "All customers with phone, city, order count and total purchases as an Excel file.", "داگرتنی Excel": "Download Excel", "گۆڕینی نرخی کاڵاکان بەیەکەوە": "Change all product prices", "نرخی هەموو کاڵا چالاکەکان بە ڕێژە (%) یان بڕێکی دیاریکراو زیاد یان کەم دەکات.": "Raises or lowers the price of every active product by a percentage or a fixed amount.", "بڕ (بۆ کەمکردن نیشانەی − دابنێ)": "Amount (use − to lower)", "جێبەجێکردن": "Apply", "پشکنینی داتا": "Data check", "بێ ژمارەی پسوولە": "No invoice number", "ژمارەی پسوولەی دووبارە": "Duplicate invoice numbers", "شاری نادیار": "Unknown city", "بێ تەلەفۆن": "No phone", "دۆخی پەیوەندی": "Connection status", "تەنیا ناوخۆیی": "Local only", "دانانی ژمارەی پسوولە بۆ ئەوانەی نییانە": "Assign invoice numbers where missing", "چاپی لەیبڵی داواکارییەکان": "Print order labels", "لەیبڵی بچووک (ناو، تەلەفۆن، ناونیشان، ژمارەی پسوولە، کیلۆ) بۆ داواکارییە چالاکەکانی ڕۆژێک.": "Small labels (name, phone, address, invoice, kg) for one day's active orders.", "چاپی لەیبڵ": "Print labels", "پاککردنەوەی کاشی ئەم ئامێرە": "Clear this device's cache", "تەنیا کۆپیی ناوخۆیی ئەم وێبگەڕە دەسڕێتەوە و پەڕەکە نوێ دەکاتەوە. داتای داتابەیس دەستی لێ نادرێت.": "Clears only this browser's local copy and reloads the page. Database data is not touched.", "پاککردنەوەی کاش": "Clear cache", "⚠ ئینتەرنێت نییە. گۆڕانکارییەکان پاشەکەوت دەکرێن و کاتێک هێڵ گەڕایەوە دەنێردرێن": "⚠ No internet. Changes are saved and will be sent when the connection returns", "⚠ پەیوەندی بە داتابەیسەوە نییە. هەرچی تۆمار دەکەیت تەنیا لەسەر ئەم ئامێرە پاشەکەوت دەبێت و کەسی تر نایبینێت. پەڕەکە نوێ بکەرەوە یان ئینتەرنێت بپشکنە.": "⚠ Not connected to the database. Anything you record is saved only on this device and nobody else will see it. Reload the page or check the internet.", "⚠ کێشە لە پەیوەندی داتابەیس هەیە. داتاکان لەوانەیە نوێ نەبن. پەڕەکە نوێ بکەرەوە.": "⚠ Database connection problem. Data may be out of date. Reload the page.", "(هەندێک گۆڕانکاری هێشتا نەنێردراوە)": "(some changes not sent yet)", "داواکاری نوێ": "New order", "داواکارییەک درایە تۆ": "An order was assigned to you"});
-  window.__i18nAdd("ar", {"دەسەڵاتی تەواو": "صلاحية كاملة", "کاری ڕۆژانە": "العمل اليومي", "داواکارییەکان": "الطلبات", "تۆمارکردنی داواکاری نوێ": "تسجيل طلب جديد", "ڕادەستکردن بە شۆفێر": "التسليم للسائق", "خزمەتگوزاری کڕیاران": "خدمة العملاء", "کۆگا و بەرهەم": "المخزون والمنتجات", "بەرهەمەکان": "المنتجات", "دارایی و ڕاپۆرت": "المالية والتقارير", "ڕاپۆرتەکان": "التقارير", "بەڕێوەبردن": "الإدارة", "هەژمارەکان و دەسەڵات": "الحسابات والصلاحيات", "پۆلی کڕیاران": "فئات العملاء", "ئامرازەکان": "الأدوات", "پوختەنما و کارتی ڕۆژانە": "لوحة القيادة والبطاقات اليومية", "کۆگا و کیلۆ": "المخزون والكيلو", "پارەدان و گەیاندن": "الدفع والتوصيل", "خەرجییەکان": "المصاريف", "ژمێریاری مانگانە": "المحاسبة الشهرية", "ڕێکخستنەکانی ماڵپەڕ": "إعدادات الموقع", "بەشی دیفیلۆپەر": "المطور", "کارتی کۆکراوەی ڕۆژانە بەپێی شار و کیلۆی کاڵا و ژمارەی ئۆردەر": "بطاقات يومية حسب المدينة وكيلو المنتج وعدد الطلبات", "هیچ داواکارییەک نییە بۆ ئەم پاڵاوتنەی شار یان بەروارە.": "لا توجد طلبات لهذه المدينة أو التاريخ.", "گەڕان": "بحث", "گەڕان بە ID یان ژمارەی پسوولە": "بحث بالمعرف أو رقم الفاتورة", "ناو، تەلەفۆن، ناونیشان...": "الاسم، الهاتف، العنوان...", "ڕادەستکردنی داواکاری بە شۆفێر": "تسليم الطلبات للسائق", "ڕادەستکردنی نوێ": "تسليم جديد", "شۆفێر": "السائق", "هەموو داواکارییە ئامادەکان": "كل الطلبات الجاهزة", "هیچ داواکارییەکی ئامادە نییە بۆ ڕادەستکردن.": "لا توجد طلبات جاهزة للتسليم.", "ڕادەستکردن و خستنە سەر ڕێگا": "تسليم وإرسال", "پوختەی ئەمڕۆ": "ملخص اليوم", "ڕادەستکردنی کراوە": "تسليمات مفتوحة", "داواکاری لای شۆفێران": "طلبات لدى السائقين", "پارەی چاوەڕوانکراو": "المبلغ المتوقع", "پارەی وەرگیراوی ئەمڕۆ": "المبلغ المستلم اليوم", "داواکاری ئامادە بۆ ڕادەستکردن": "طلبات جاهزة للتسليم", "لیستی ڕادەستکردنەکان": "قائمة التسليمات", "داواکاری": "طلبات", "پارەی کۆکردنەوە": "المبلغ للتحصيل", "پارەی وەرگیراو": "المبلغ المستلم", "تکتی نوێ": "تذكرة جديدة", "لە کاردایە": "قيد العمل", "بەپەلە و کراوە": "عاجلة ومفتوحة", "چارەسەرکراوی ئەم مانگە": "محلولة هذا الشهر", "کڕیار": "العميل", "تەلەفۆن": "الهاتف", "جۆر": "النوع", "ژمارەی پسوولە (ئارەزوومەندانە)": "رقم الفاتورة (اختياري)", "گرنگی": "الأولوية", "بەرپرسیار": "المسؤول", "تۆمارکردنی تکت": "حفظ التذكرة", "مێژووی ئەم کڕیارە": "سجل هذا العميل", "ناوی کڕیارێک بنووسە بۆ بینینی داواکارییەکانی.": "اكتب اسم العميل لعرض طلباته.", "تکتەکان": "التذاكر", "گەڕان...": "بحث...", "زیادکردنی کاڵا بۆ کۆگا": "إضافة منتج إلى المخزون", "کاڵایەک کە هەیە بەڵام لە کۆگادا نییە": "منتج غير موجود في المخزون", "کاڵای نوێ (ناوی نوێ)": "منتج جديد (اسم جديد)", "کاڵا": "المنتج", "ئەو بڕەی ئێستا بەردەستە": "الكمية المتوفرة الآن", "ئاگاداری کاتێک کەمتر بوو لە (ئارەزوومەندانە)": "تنبيه عند أقل من (اختياري)", "زیادکردن یان دانانی کۆگا": "إضافة أو ضبط المخزون", "بڕ (کیلۆ)": "الكمية (كغ)", "زیادکردن بۆ کۆگا (+)": "إضافة للمخزون (+)", "دانانی کۆی هاتوو بە ڕاستەوخۆ (=)": "ضبط إجمالي الوارد (=)", "بۆ زیادکردنی کاڵای نوێ بۆ ئەم لیستە، لە بەشی «بەرهەمەکان» کاڵاکە زیاد بکە و «کۆگای خۆی هەیە» هەڵبژێرە.": "لإضافة منتج جديد، أضفه في قسم «المنتجات» واختر «له مخزون خاص».", "کۆگای کاڵاکان": "مخزون المنتجات", "یەکە": "الوحدة", "کۆی هاتوو": "إجمالي الوارد", "فرۆشراو": "المباع", "لە داواکاری چالاکدا": "في الطلبات النشطة", "ماوە": "المتبقي", "مێژووی کۆگا": "سجل المخزون", "بڕ": "الكمية", "بۆ نموونە: ماسی بیاح": "مثال: سمك البياح", "کاڵای نوێ": "منتج جديد", "ناو (ئینگلیزی)": "الاسم (إنجليزي)", "نرخ بۆ هەر کیلۆیەک (دینار)": "السعر لكل كيلو (دينار)", "کۆگا": "المخزون", "بڕی سەرەتایی بۆ زیادکردن بە کۆگا": "الكمية الأولية للمخزون", "ئاگاداری کاتێک کەمتر بوو لە": "تنبيه عند أقل من", "چالاکە (لە فۆڕمی داواکاریدا دەردەکەوێت)": "نشط (يظهر في نموذج الطلب)", "زیادکردنی کاڵا": "إضافة منتج", "فرۆشتنی ٣٠ ڕۆژی ڕابردوو": "مبيعات آخر ٣٠ يوماً", "هیچ داتایەک نییە لەم ماوەیەدا.": "لا توجد بيانات لهذه الفترة.", "لیستی کاڵاکان": "قائمة المنتجات", "بۆ نموونە: 2": "مثال: 2", "0 = بێ ئاگاداری": "0 = بدون تنبيه", "بۆ بەرواری": "إلى تاريخ", "٧ ڕۆژ": "٧ أيام", "ئەم مانگە": "هذا الشهر", "هەمووی": "الكل", "چاپ": "طباعة", "تەنیا داواکارییە وەرگیراوەکان (گەیەندراو) لە داهاتدا حیساب دەکرێن. داواکارییە چالاکەکان جیا پیشان دەدرێن.": "تحتسب الطلبات المسلّمة فقط كإيراد. تظهر الطلبات النشطة بشكل منفصل.", "داواکاری وەرگیراو": "الطلبات المسلّمة", "داهات": "الإيراد", "گەیاندن": "التوصيل", "خەرجی": "المصاريف", "قازانجی پوخت": "صافي الربح", "داواکاری چالاک": "الطلبات النشطة", "نەگەیشتوو": "لم يصل", "بەپێی کاڵا": "حسب المنتج", "بەپێی شار": "حسب المدينة", "بەپێی شۆفێر": "حسب السائق", "باشترین ١٠ کڕیار": "أفضل ١٠ عملاء", "ڕۆژ بە ڕۆژ": "يوماً بيوم", "بەڕێوەبردنی هەژمارەکان و دەسەڵاتەکان": "إدارة الحسابات والصلاحيات", "دەسەڵاتی سەرەتایی": "الصلاحيات الأولية", "دوای دروستکردن، دەتوانیت بەش بە بەش دەسەڵاتەکان بگۆڕیت.": "بعد الإنشاء يمكنك تعديل الصلاحيات قسماً قسماً.", "دەسەڵاتەکان": "الصلاحيات", "تێپەڕەوشەی نوێ": "كلمة مرور جديدة", "پۆلی نوێ": "فئة جديدة", "ناوی پۆل": "اسم الفئة", "داشکاندنی خۆکار (%)": "خصم تلقائي (%)", "ڕەنگ": "اللون", "زیادکردنی پۆل": "إضافة فئة", "پۆلەکان": "الفئات", "پۆل": "الفئة", "کڕیاران": "العملاء", "شار": "المدينة", "کۆی کیلۆ": "مجموع الكيلو", "کۆی کڕین": "مجموع المشتريات", "دوایین داواکاری": "آخر طلب", "بۆ نموونە: VIP": "مثال: VIP", "گەڕان بە ناو یان تەلەفۆن...": "بحث بالاسم أو الهاتف...", "پاشەکەوتی تەواوی داتا (Backup)": "نسخة احتياطية كاملة", "هەموو داواکاری، خەرجی، کۆگا، ڕێکخستن، ڕادەستکردن و تکتەکان وەک فایلێکی JSON دادەبەزێنێت.": "يحمّل كل الطلبات والمصاريف والمخزون والإعدادات والتسليمات والتذاكر كملف JSON.", "داگرتنی Backup": "تنزيل النسخة الاحتياطية", "لیستی کڕیاران": "قائمة العملاء", "هەموو کڕیاران لەگەڵ تەلەفۆن، شار، ژمارەی داواکاری و کۆی کڕین وەک فایلی Excel.": "كل العملاء مع الهاتف والمدينة وعدد الطلبات ومجموع المشتريات كملف Excel.", "داگرتنی Excel": "تنزيل Excel", "گۆڕینی نرخی کاڵاکان بەیەکەوە": "تعديل أسعار المنتجات دفعة واحدة", "نرخی هەموو کاڵا چالاکەکان بە ڕێژە (%) یان بڕێکی دیاریکراو زیاد یان کەم دەکات.": "يرفع أو يخفض سعر كل المنتجات النشطة بنسبة أو بمبلغ ثابت.", "بڕ (بۆ کەمکردن نیشانەی − دابنێ)": "المبلغ (استخدم − للتخفيض)", "جێبەجێکردن": "تطبيق", "پشکنینی داتا": "فحص البيانات", "بێ ژمارەی پسوولە": "بدون رقم فاتورة", "ژمارەی پسوولەی دووبارە": "أرقام فواتير مكررة", "شاری نادیار": "مدينة غير معروفة", "بێ تەلەفۆن": "بدون هاتف", "دۆخی پەیوەندی": "حالة الاتصال", "تەنیا ناوخۆیی": "محلي فقط", "دانانی ژمارەی پسوولە بۆ ئەوانەی نییانە": "تعيين أرقام فواتير للطلبات الناقصة", "چاپی لەیبڵی داواکارییەکان": "طباعة ملصقات الطلبات", "لەیبڵی بچووک (ناو، تەلەفۆن، ناونیشان، ژمارەی پسوولە، کیلۆ) بۆ داواکارییە چالاکەکانی ڕۆژێک.": "ملصقات صغيرة (الاسم، الهاتف، العنوان، الفاتورة، الكيلو) لطلبات يوم واحد النشطة.", "چاپی لەیبڵ": "طباعة الملصقات", "پاککردنەوەی کاشی ئەم ئامێرە": "مسح ذاكرة هذا الجهاز", "تەنیا کۆپیی ناوخۆیی ئەم وێبگەڕە دەسڕێتەوە و پەڕەکە نوێ دەکاتەوە. داتای داتابەیس دەستی لێ نادرێت.": "يمسح النسخة المحلية لهذا المتصفح فقط ويعيد تحميل الصفحة. بيانات قاعدة البيانات لا تتأثر.", "پاککردنەوەی کاش": "مسح الذاكرة", "⚠ ئینتەرنێت نییە. گۆڕانکارییەکان پاشەکەوت دەکرێن و کاتێک هێڵ گەڕایەوە دەنێردرێن": "⚠ لا يوجد إنترنت. تُحفظ التغييرات وتُرسل عند عودة الاتصال", "⚠ پەیوەندی بە داتابەیسەوە نییە. هەرچی تۆمار دەکەیت تەنیا لەسەر ئەم ئامێرە پاشەکەوت دەبێت و کەسی تر نایبینێت. پەڕەکە نوێ بکەرەوە یان ئینتەرنێت بپشکنە.": "⚠ غير متصل بقاعدة البيانات. ما تسجله يُحفظ على هذا الجهاز فقط ولن يراه أحد. أعد تحميل الصفحة أو افحص الإنترنت.", "⚠ کێشە لە پەیوەندی داتابەیس هەیە. داتاکان لەوانەیە نوێ نەبن. پەڕەکە نوێ بکەرەوە.": "⚠ مشكلة في الاتصال بقاعدة البيانات. قد لا تكون البيانات محدثة. أعد تحميل الصفحة.", "(هەندێک گۆڕانکاری هێشتا نەنێردراوە)": "(بعض التغييرات لم تُرسل بعد)", "داواکاری نوێ": "طلب جديد", "داواکارییەک درایە تۆ": "تم إسناد طلب إليك"});
-  function ensureLayoutDirectionCss() {
-    if (document.getElementById("hawargay-i18n-layout-style")) return;
-    var style = document.createElement("style");
-    style.id = "hawargay-i18n-layout-style";
-    style.textContent = [
-      "html[dir='ltr'] body { direction: ltr; text-align: left; }",
-      "html[dir='rtl'] body { direction: rtl; text-align: right; }",
-      "html[dir='ltr'] .sidebar { border-left: none; border-right: 1px solid var(--border-soft); }",
-      "html[dir='rtl'] .sidebar { border-right: none; border-left: 1px solid var(--border-soft); }",
-      "html[dir='ltr'] th, html[dir='ltr'] td { text-align: left; }",
-      "html[dir='rtl'] th, html[dir='rtl'] td { text-align: right; }"
-    ].join("\n");
-    (document.head || document.documentElement).appendChild(style);
-  }
-
-  var isApplyingTranslations = false;
-
-  // Recover the Kurdish source text when a dynamically-rendered node was
-  // first observed while the interface was already translated.
-  function recoverKurdishSource(input, currentLang) {
-    if (typeof input !== "string" || !input || currentLang === "ckb") return input;
-    var map = DICT[normalizeLang(currentLang)];
-    if (!map) return input;
-
-    var reverse = {};
-    Object.keys(map).forEach(function (key) {
-      var value = map[key];
-      if (typeof value === "string" && value && reverse[value] == null) reverse[value] = key;
-    });
-
-    if (Object.prototype.hasOwnProperty.call(reverse, input)) return reverse[input];
-    var values = Object.keys(reverse).sort(function (a, b) { return b.length - a.length; });
-    var recovered = input;
-    for (var i = 0; i < values.length; i++) {
-      var translated = values[i];
-      if (translated.length >= 2 && recovered.indexOf(translated) !== -1) {
-        recovered = recovered.split(translated).join(reverse[translated]);
-      }
-    }
-    return recovered;
-  }
-
-  function applyTranslationsToDom(lang, sourceLang) {
-    var target = normalizeLang(lang);
-    var previousLang = normalizeLang(sourceLang || window.currentSystemLang || "ckb");
-    isApplyingTranslations = true;
-    try {
-      // Work with individual text nodes so mixed content (icons + text) is preserved.
-      var root = document.body || document.documentElement;
-      if (root && document.createTreeWalker) {
-        var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
-        var textNodes = [];
-        var node;
-        while ((node = walker.nextNode())) textNodes.push(node);
-        for (var i = 0; i < textNodes.length; i++) {
-          var textNode = textNodes[i];
-          var parent = textNode.parentElement;
-          if (!parent || (parent.closest && parent.closest("#sidebar-lang-switcher, [data-no-i18n], script, style, noscript"))) continue;
-          var currentText = textNode.nodeValue || "";
-          if (!currentText.trim()) continue;
-          if (typeof textNode.__hawargayOriginalText !== "string") {
-            textNode.__hawargayOriginalText = recoverKurdishSource(currentText, previousLang);
-            textNode.__hawargayOriginalLang = "ckb";
-          } else if (typeof textNode.__hawargayLastRendered === "string" && currentText !== textNode.__hawargayLastRendered) {
-            // The app reused the node; capture its new source after reversing the old language.
-            textNode.__hawargayOriginalText = recoverKurdishSource(currentText, previousLang);
-            textNode.__hawargayOriginalLang = "ckb";
-          }
-          var originalText = textNode.__hawargayOriginalText;
-          if (textNode.__hawargayOriginalLang !== "ckb") {
-            originalText = recoverKurdishSource(originalText, previousLang);
-            textNode.__hawargayOriginalText = originalText;
-            textNode.__hawargayOriginalLang = "ckb";
-          }
-          var renderedText = target === "ckb" ? originalText : translateTextValue(originalText, target);
-          if (currentText !== renderedText) textNode.nodeValue = renderedText;
-          textNode.__hawargayLastRendered = renderedText;
-        }
-      }
-
-      // Keep immutable source values for placeholder/title/aria-label attributes.
-      var attrTargets = document.querySelectorAll("[placeholder], [title], [aria-label]");
-      for (var j = 0; j < attrTargets.length; j++) {
-        var aEl = attrTargets[j];
-        if (aEl.closest && aEl.closest("#sidebar-lang-switcher, [data-no-i18n]")) continue;
-        ["placeholder", "title", "aria-label"].forEach(function (attr) {
-          if (!aEl.hasAttribute(attr)) return;
-          var dataAttr = "data-i18n-" + attr;
-          var propName = "__hawargayOriginal_" + attr;
-          var lastPropName = "__hawargayLastRendered_" + attr;
-          var currentAttr = aEl.getAttribute(attr);
-          var langPropName = propName + "Lang";
-          if (typeof aEl[propName] !== "string") {
-            var initialAttr = aEl.hasAttribute(dataAttr) ? aEl.getAttribute(dataAttr) : currentAttr;
-            aEl[propName] = recoverKurdishSource(initialAttr, previousLang);
-            aEl[langPropName] = "ckb";
-          } else if (typeof aEl[lastPropName] === "string" && currentAttr !== aEl[lastPropName]) {
-            aEl[propName] = recoverKurdishSource(currentAttr, previousLang);
-            aEl[langPropName] = "ckb";
-          }
-          if (aEl[langPropName] !== "ckb") {
-            aEl[propName] = recoverKurdishSource(aEl[propName], previousLang);
-            aEl[langPropName] = "ckb";
-          }
-          aEl.setAttribute(dataAttr, aEl[propName]);
-          var renderedAttr = target === "ckb" ? aEl[propName] : translateTextValue(aEl[propName], target);
-          if (currentAttr !== renderedAttr) aEl.setAttribute(attr, renderedAttr);
-          aEl[lastPropName] = renderedAttr;
-        });
-      }
-
-      var titleEl = document.querySelector("title");
-      if (titleEl) {
-        if (typeof titleEl.__hawargayOriginalText !== "string") {
-          var titleSource = titleEl.hasAttribute("data-i18n-ckb") ? titleEl.getAttribute("data-i18n-ckb") : titleEl.textContent;
-          titleEl.__hawargayOriginalText = recoverKurdishSource(titleSource, previousLang);
-        }
-        var origTitle = titleEl.__hawargayOriginalText;
-        var renderedTitle = target === "ckb" ? origTitle : translateTextValue(origTitle, target);
-        if (titleEl.textContent !== renderedTitle) titleEl.textContent = renderedTitle;
-      }
-    } finally {
-      isApplyingTranslations = false;
-    }
-  }
-
-  window.applySystemLanguageState = function (lang) {
-    ensureLayoutDirectionCss();
-    var previousLang = normalizeLang(window.currentSystemLang || "ckb");
-    var target = normalizeLang(lang);
-    window.currentSystemLang = target;
-    try {
-      localStorage.setItem(HAWARGAY_LANG_KEY, target);
-    } catch (e) {}
-
-    var htmlEl = document.documentElement;
-    if (htmlEl) {
-      htmlEl.setAttribute("lang", target);
-      htmlEl.setAttribute("dir", target === "en" ? "ltr" : "rtl");
-    }
-
-    if (document.body) {
-      document.body.style.direction = target === "en" ? "ltr" : "rtl";
-      document.body.style.textAlign = target === "en" ? "left" : "right";
-    }
-
-    var flagBtns = document.querySelectorAll("#sidebar-lang-switcher .lang-flag-btn");
-    for (var i = 0; i < flagBtns.length; i++) {
-      var btnLang = flagBtns[i].getAttribute("data-lang-choice");
-      flagBtns[i].classList.toggle("active", btnLang === target);
-    }
-
-    applyTranslationsToDom(target, previousLang);
-    try { if (typeof window.renderTable === "function") window.renderTable(); } catch (e) {}
-    try { if (window.AO_MODE && window.aoEntered && typeof window.aoRefreshAll === "function") window.aoRefreshAll(); } catch (e) {}
-  };
-
-  window.setSystemLanguage = function (lang) {
-    var target = normalizeLang(lang);
-    window.applySystemLanguageState(target);
-    var labels = {
-      ckb: "کوردی",
-      en: "English",
-      ar: "العربية"
-    };
-    if (typeof window.showToast === "function") {
-      window.showToast("زمان گۆڕدرا بۆ: " + labels[target]);
-    }
-  };
-
-  var baseShowToast = window.showToast;
-  if (typeof baseShowToast === "function") {
-    window.showToast = function (msg) {
-      return baseShowToast.call(this, translateTextValue(msg, window.currentSystemLang || "ckb"));
-    };
-  }
-
-  var baseUiAlert = window.uiAlert;
-  if (typeof baseUiAlert === "function") {
-    window.uiAlert = function (message, title) {
-      var l = window.currentSystemLang || "ckb";
-      return baseUiAlert.call(this, translateTextValue(message, l), translateTextValue(title || "ئاگاداری", l));
-    };
-  }
-
-  var baseUiConfirm = window.uiConfirm;
-  if (typeof baseUiConfirm === "function") {
-    window.uiConfirm = function (message, title) {
-      var l = window.currentSystemLang || "ckb";
-      return baseUiConfirm.call(this, translateTextValue(message, l), translateTextValue(title || "دڵنیابوونەوە", l));
-    };
-  }
-
-  var obsTimer = null;
-  var observer = new MutationObserver(function () {
-    if (isApplyingTranslations) return;
-    var l = normalizeLang(window.currentSystemLang || "ckb");
-    if (l === "ckb") return;
-    if (obsTimer) clearTimeout(obsTimer);
-    obsTimer = setTimeout(function () {
-      applyTranslationsToDom(l);
-    }, 80);
-  });
-
-  function startLangObserver() {
-    if (document.body) {
-      observer.observe(document.body, { childList: true, subtree: true });
-    }
-  }
-
-  ensureLayoutDirectionCss();
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", function () {
-      startLangObserver();
-      var saved = "ckb";
-      try {
-        saved = localStorage.getItem(HAWARGAY_LANG_KEY) || "ckb";
-      } catch (e) {}
-      window.applySystemLanguageState(saved);
-    });
-  } else {
-    startLangObserver();
-    var savedNow = "ckb";
-    try {
-      savedNow = localStorage.getItem(HAWARGAY_LANG_KEY) || "ckb";
-    } catch (e) {}
-    window.applySystemLanguageState(savedNow);
-  }
-})();
-</script>
-
-</body>
-</html>
+  window.__i18nAdd("ar", {"دەسەڵاتی تەواو": "صلاحية كاملة", "کاری ڕۆژانە": "العمل اليومي", "داواکارییەکان": "الطلبات", "تۆمارکردنی داواکاری نوێ": "تسجيل طلب جديد", "ڕادەستکردن بە شۆفێر": "التسليم للسائق", "خزمەتگوزاری کڕیاران": "خدمة العملاء", "کۆگا و بەرهەم": "المخزون والمنتجات", "بەرهەمەکان": "المنتجات", "دارایی و ڕاپۆرت": "المالية والتقارير", "ڕاپۆرتەکان": "التقارير", "بەڕێوەبردن": "الإدارة", "هەژمارەکان و دەسەڵات": "الحسابات والصلاحيات", "پۆلی کڕیاران": "فئات العملاء", "ئامرازەکان": "الأدوات", "پوختەنما و کارتی ڕۆژانە": "لوحة القيادة والبطاقات اليومية", "کۆگا و کیلۆ": "المخزون والكيلو", "پارەدان و گەیاندن": "الدفع والتوصيل", "خەرجییەکان": "المصاريف", "ژمێریاری مانگانە": "المحاسبة الشهرية", "ڕێکخستنەکانی ماڵپەڕ": "إعدادات الموقع", "بەشی دیفیلۆپەر": "المطور", "کارتی کۆکراوەی ڕۆژانە بەپێی شار و کیلۆی کاڵا و ژمارەی ئۆردەر": "بطاقات يومية حسب المدينة وكيلو المنتج وعدد الطلبات", "هیچ داواکارییەک نییە بۆ ئەم پاڵاوتنەی شار یان بەروارە.": "لا توجد طلبات لهذه المدينة أو التاريخ.", "گەڕان": "بحث", "گەڕان بە ID یان ژمارەی پسوولە": "بحث بالمعرف أو رقم الفاتورة", "ناو، تەلەفۆن، ناونیشان...": "الاسم، الهاتف، العنوان...", "ڕادەستکردنی داواکاری بە شۆفێر": "تسليم الطلبات للسائق", "ڕادەستکردنی نوێ": "تسليم جديد", "شۆفێر": "السائق", "هەموو داواکارییە ئامادەکان": "كل الطلبات الجاهزة", "هیچ داواکارییەکی ئامادە نییە بۆ ڕادەستکردن.": "لا توجد طلبات جاهزة للتسليم.", "ڕادەستکردن و خستنە سەر ڕێگا": "تسليم وإرسال", "پوختەی ئەمڕۆ": "ملخص اليوم", "ڕادەستکردنی کراوە": "تسليمات مفتوحة", "داواکاری لای شۆفێران": "طلبات لدى السائقين", "پارەی چاوەڕوانکراو": "المبلغ المتوقع", "پارەی وەرگیراوی ئەمڕۆ": "المبلغ المستلم اليوم", "داواکاری ئامادە بۆ ڕادەستکردن": "طلبات جاهزة للتسليم", "لیستی ڕادەستکردنەکان": "قائمة التسليمات", "داواکاری": "طلبات", "پارەی کۆکردنەوە": "المبلغ للتحصيل", "پارەی وەرگیراو": "المبلغ المستلم", "تکتی نوێ": "تذكرة جديدة", "لە کاردایە": "قيد العمل", "بەپەلە و کراوە": "عاجلة ومفتوحة", "چارەسەرکراوی ئەم مانگە": "محلولة هذا الشهر", "کڕیار": "العميل", "تەلەفۆن": "الهاتف", "جۆر": "النوع", "ژمارەی پسوولە (ئارەزوومەندانە)": "رقم الفاتورة (اختياري)", "گرنگی": "الأولوية", "بەرپرسیار": "المسؤول", "تۆمارکردنی تکت": "حفظ التذكرة", "مێژووی ئەم کڕیارە": "سجل هذا العميل", "ناوی کڕیارێک بنووسە بۆ بینینی داواکارییەکانی.": "اكتب اسم العميل لعرض طلباته.", "تکتەکان": "التذاكر", "گەڕان...": "بحث...", "زیادکردنی کاڵا بۆ کۆگا": "إضافة منتج إلى المخزون", "کاڵایەک کە هەیە بەڵام لە کۆگادا نییە": "منتج غير موجود في المخزون", "کاڵای نوێ (ناوی نوێ)": "منتج جديد (اسم جديد)", "کاڵا": "المنتج", "ئەو بڕەی ئێستا بەردەستە": "الكمية المتوفرة الآن", "ئاگاداری کاتێک کەمتر بوو لە (ئارەزوومەندانە)": "تنبيه عند أقل من (اختياري)", "زیادکردن یان دانانی کۆگا": "إضافة أو ضبط المخزون", "بڕ (کیلۆ)": "الكمية (كغ)", "زیادکردن بۆ کۆگا (+)": "إضافة للمخزون (+)", "دانانی کۆی هاتوو بە ڕاستەوخۆ (=)": "ضبط إجمالي الوارد (=)", "بۆ زیادکردنی کاڵای نوێ بۆ ئەم لیستە، لە بەشی «بەرهەمەکان» کاڵاکە زیاد بکە و «کۆگای خۆی هەیە» هەڵبژێرە.": "لإضافة منتج جديد، أضفه في قسم «المنتجات» واختر «له مخزون خاص».", "کۆگای کاڵاکان": "مخزون المنتجات", "یەکە": "الوحدة", "کۆی هاتوو": "إجمالي الوارد", "فرۆشراو": "المباع", "لە داواکاری چالاکدا": "في الطلبات النشطة", "ماوە": "المتبقي", "مێژووی کۆگا": "سجل المخزون", "بڕ": "الكمية", "بۆ نموونە: ماسی بیاح": "مثال: سمك البياح", "کاڵای نوێ": "منتج جديد", "ناو (ئینگلیزی)": "الاسم (إنجليزي)", "نرخ بۆ هەر کیلۆیەک (دینار)": "السعر لكل كيلو (دينار)", "کۆگا": "المخزون", "بڕی سەرەتایی بۆ زیادکردن بە کۆگا": "الكمية الأولية للمخزون", "ئاگاداری کاتێک کەمتر بوو لە": "تنبيه عند أقل من", "چالاکە (لە فۆڕمی داواکاریدا دەردەکەوێت)": "نشط (يظهر في نموذج الطلب)", "زیادکردنی کاڵا": "إضافة منتج", "فرۆشتنی ٣٠ ڕۆژی ڕابردوو": "مبيعات آخر ٣٠ يوماً", "هیچ داتایەک نییە لەم ماوەیەدا.": "لا توجد بيانات لهذه الفترة.", "لیستی کاڵاکان": "قائمة المنتجات", "بۆ نموونە: 2": "مثال: 2", "0 = بێ ئاگاداری": "0 = بدون تنبيه", "بۆ بەرواری": "إلى تاريخ", "٧ ڕۆژ": "٧ أيام", "ئەم مانگە": "هذا الشهر", "هەمووی": "الكل", "چاپ": "طباعة", "تەنیا داواکارییە وەرگیراوەکان (گەیەندراو) لە داهاتدا حیساب دەکرێن. داواکارییە چالاکەکان جیا پیشان دەدرێن.": "تحتسب الطلبات المسلّمة فقط كإيراد. تظهر الطلبات النشطة بشكل منفصل.", "داواکاری وەرگیراو": "الطلبات المسلّمة", "داهات": "الإيراد", "گەیاندن": "التوصيل", "خەرجی": "المصاريف", "قازانجی پوخت": "صافي الربح", "داواکاری چالاک": "الطلبات النشطة", "نەگەیشتوو": "لم يصل", "بەپێی کاڵا": "حسب المنتج", "بەپێی شار": "حسب المدينة", "بەپێی شۆفێر": "حسب السائق", "باشترین ١٠ کڕیار": "أفضل ١٠ عملاء", "ڕۆژ بە ڕۆژ": "يوماً بيوم", "بەڕێوەبردنی هەژمارەکان و دەسەڵاتەکان": "إدارة الحسابات والصلاحيات", "دەسەڵاتی سەرەتایی": "الصلاحيات ا

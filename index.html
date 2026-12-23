@@ -2591,6 +2591,10 @@
       background: #ffe8d1; border-radius: 4px; box-shadow: 0 2px 6px rgba(0,0,0,.12);
       padding: 22px 28px; margin-bottom: 8px;
     }
+    .ao-cleancut { display: flex; flex-direction: column; gap: 16px; }
+    .ao-cleancut .ao-yellow-title { margin-bottom: 0; }
+    .ao-cc-clean { padding-bottom: 12px; border-bottom: 1px dashed rgba(21,40,75,.18); }
+    .ao-cc-note { max-width: 560px; }
     .ao-yellow-title { font-weight: 800; font-size: 16.5px; color: #15284b; margin-bottom: 14px; }
     .ao-radio-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px 24px; align-items: start; }
     .ao-radio { display: flex; align-items: flex-start; gap: 14px; cursor: pointer; font-size: 16.5px; color: #15284b; margin: 0; line-height: 1.6; }
@@ -3088,10 +3092,29 @@
       #records-section .pos-actions .pos-btn { flex: 1 1 calc(50% - 8px); justify-content: center; }
       #records-section .pos-actions .pos-btn-refresh, #records-section .pos-actions .pos-btn-add { flex: 0 0 auto; }
       #records-section .otc-toolbar-start .otc-export-group, #records-section .otc-extra-group { display: none; }
-      /* Mobile keeps the same table as the computer; swipe sideways to see every column. */
-      #records-section .orders-dt-wrap { overflow-x: auto !important; -webkit-overflow-scrolling: touch; }
-      #records-section table.pos-dt { min-width: 980px !important; }
-      #records-section .pos-dt td, #records-section .pos-dt th { font-size: 13.5px; padding: 10px 8px !important; }
+      #records-section .orders-dt-wrap { border: 0; overflow: visible; }
+      #records-section table.pos-dt { min-width: 0 !important; width: 100%; border: 0; }
+      #records-section .pos-dt thead { display: none; }
+      #records-section .pos-dt tbody, #records-section .pos-dt tr, #records-section .pos-dt td { display: block; width: 100%; box-sizing: border-box; }
+      #records-section .pos-dt tbody tr { background: #fff; border: 1px solid #e5e7eb; border-radius: 14px; box-shadow: 0 2px 10px rgba(15,23,42,.06); margin-bottom: 14px; overflow: hidden; }
+      #records-section .pos-dt tbody tr td { background: #fff !important; border: 0 !important; border-bottom: 1px solid #f1f5f9 !important; padding: 9px 14px !important; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; min-width: 0 !important; font-size: 14.5px; }
+      #records-section .pos-dt tbody tr td[data-label]::before { content: attr(data-label); color: #64748b; font-size: 12.5px; font-weight: 600; flex: 0 0 auto; padding-top: 2px; }
+      #records-section .pos-dt tbody tr td > *:not(.sub-detail) { text-align: end; }
+      #records-section .pos-dt tbody tr.dt-selected td { background: #ecfaf1 !important; }
+      #records-section .pos-dt td.pc-head { background: #f6fcf8 !important; font-weight: 800; align-items: center; }
+      #records-section .pos-dt td.pc-head .pc-mobile-name { display: block; font-size: 16px; color: #15284b; }
+      #records-section .pos-dt td.pc-name, #records-section .pos-dt td.pc-hide { display: none !important; }
+      #records-section .pos-dt td.pc-hide-empty:empty, #records-section .pos-dt td.pc-hide-empty:not(:has(*)):empty { display: none !important; }
+      #records-section .pos-dt td.pc-stage { display: block; }
+      #records-section .pos-dt td.pc-stage::before { display: block; margin-bottom: 8px; }
+      #records-section .pos-dt td.pc-stage .pos-stepper { min-width: 0; }
+      #records-section .pos-dt td.pc-stage .pos-next { flex: 1 1 auto; padding: 11px 12px; font-size: 14px; }
+      #records-section .pos-dt .pos-badges { min-width: 0; align-items: flex-end; }
+      #records-section .pos-dt td.pc-actions .pos-icons { justify-content: flex-end; }
+      #records-section .pos-dt .dt-empty td { display: block; text-align: center; }
+      #records-section .pos-dt tfoot, #records-section .pos-dt tfoot tr { display: block; }
+      #records-section .pos-dt tfoot td { display: inline-block; width: auto; border: 0 !important; padding: 6px 8px !important; }
+      #records-section .pos-dt tfoot td:empty { display: none; }
       .pc-tel { color: #0b8457; font-weight: 700; text-decoration: none; }
     }
     .pc-tel { color: inherit; text-decoration: none; }
@@ -3706,13 +3729,7 @@
                   <label for="ao-note" data-ao="note">تێبینی</label>
                   <input id="ao-note" type="text" autocomplete="off" />
                 </div>
-                <div class="ao-field ao-check-field">
-                  <label class="ao-check">
-                    <input id="ao-cleaning" type="checkbox" />
-                    <span class="ao-check-box" aria-hidden="true"></span>
-                    <span data-ao="cleaning">پێویستی بە پاککردنەوە هەیە؟</span>
-                  </label>
-                </div>
+                <div class="ao-field ao-field-empty"></div>
                 <div class="ao-field">
                   <label for="ao-driver-note" data-ao="driverNote">تێبینی شۆفێر</label>
                   <input id="ao-driver-note" type="text" autocomplete="off" />
@@ -3790,6 +3807,30 @@
 
               <h3 class="ao-options-title" data-ao="optionsTitle">هەڵبژاردنەکان</h3>
               <div class="ao-yellow" id="ao-options-box"></div>
+
+              <h3 class="ao-options-title" data-ao="cleanCutTitle">پاککردنەوە و پارچەکردن</h3>
+              <div class="ao-yellow ao-cleancut" id="ao-cleancut-box">
+                <div class="ao-cc-clean">
+                  <label class="ao-check">
+                    <input id="ao-cleaning" type="checkbox" />
+                    <span class="ao-check-box" aria-hidden="true"></span>
+                    <span data-ao="cleaning">پێویستی بە پاککردنەوە هەیە؟</span>
+                  </label>
+                </div>
+                <div class="ao-yellow-title" data-ao="cutTitle">جۆری پارچەکردن</div>
+                <div class="ao-radio-grid ao-cut-grid" onmousedown="aoCutDown(event)" onclick="aoCutClick(event)">
+                  <label class="ao-radio"><input type="radio" name="ao-cut" value="fillet" /><span class="ao-radio-dot"></span><span data-ao="cutFillet">فیلێ (بێ ئێسک)</span></label>
+                  <label class="ao-radio"><input type="radio" name="ao-cut" value="fillet_cut" /><span class="ao-radio-dot"></span><span data-ao="cutFilletCut">فیلەی پارچەکراو</span></label>
+                  <label class="ao-radio"><input type="radio" name="ao-cut" value="steak" /><span class="ao-radio-dot"></span><span data-ao="cutSteak">ستەیک (پارچەی پان)</span></label>
+                  <label class="ao-radio"><input type="radio" name="ao-cut" value="cubes" /><span class="ao-radio-dot"></span><span data-ao="cutCubes">پارچەی بچووک (کیوب)</span></label>
+                  <label class="ao-radio"><input type="radio" name="ao-cut" value="halves" /><span class="ao-radio-dot"></span><span data-ao="cutHalves">دوو لەت</span></label>
+                  <label class="ao-radio"><input type="radio" name="ao-cut" value="whole" /><span class="ao-radio-dot"></span><span data-ao="cutWhole">تەواو (بە سەر و کلکەوە)</span></label>
+                </div>
+                <div class="ao-field ao-cc-note">
+                  <label for="ao-cut-note" data-ao="cutNote">تێبینی پاککردنەوە و پارچەکردن</label>
+                  <input id="ao-cut-note" type="text" autocomplete="off" data-ao-ph="cutNotePh" placeholder="بۆ نموونە: سەرەکەی لابەرە، پارچەکان گەورە بن" />
+                </div>
+              </div>
 
               <div class="ao-lines-head">
                 <span class="ao-edit-note" id="ao-edit-note"></span>
@@ -4100,6 +4141,7 @@
                         <th class="dt-sort" data-pos-sort="total"><span data-pos="options">هەڵبژاردنەکان</span><i class="dt-arrows"></i></th>
                         <th class="dt-sort" data-pos-sort="stage"><span data-pos="stage">قۆناغ</span><i class="dt-arrows"></i></th>
                         <th class="dt-sort" data-pos-sort="cleaning"><span data-pos="cleaning">پاککردنەوە</span><i class="dt-arrows"></i></th>
+                        <th class="dt-sort" data-pos-sort="grandtotal"><span data-pos="grandTotal">کۆی گشتی</span><i class="dt-arrows"></i></th>
                         <th class="dt-nosort"><span data-pos="actions">کردارەکان</span></th>
                       </tr>
                     </thead>
@@ -4446,45 +4488,6 @@
                 <div class="field-group">
                   <label for="set-receipt-qr">ناوەڕۆکی QR سەر وەسڵ (بەتاڵ = زانیاری ئۆردەر)</label>
                   <input id="set-receipt-qr" type="text" dir="ltr" placeholder="بۆ نموونە: لینکی فەیسبووک یان ماڵپەڕ" oninput="previewWebsiteSettings()" />
-                </div>
-                <div class="field-group" style="margin-top: 14px; padding: 12px; border: 1.5px dashed #94a3b8; border-radius: 10px;">
-                  <div style="font-weight: 800; margin-bottom: 10px;">🖨️ قەبارە و دیزاینی چاپی وەسڵ (پرینتەری حەراری)</div>
-                  <div class="form-grid" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px;">
-                    <div class="field-group">
-                      <label for="set-receipt-paper">پانی کاغەز</label>
-                      <select id="set-receipt-paper" onchange="previewWebsiteSettings()">
-                        <option value="80">80mm (Rongta RPP300)</option>
-                        <option value="58">58mm</option>
-                      </select>
-                    </div>
-                    <div class="field-group">
-                      <label for="set-receipt-font-size">قەبارەی فۆنت: <b id="val-receipt-font-size">16px</b></label>
-                      <input id="set-receipt-font-size" type="range" min="11" max="26" step="0.5" value="16" oninput="previewWebsiteSettings()" />
-                    </div>
-                    <div class="field-group">
-                      <label for="set-receipt-font-weight">ئەستووری نووسین</label>
-                      <select id="set-receipt-font-weight" onchange="previewWebsiteSettings()">
-                        <option value="400">ئاسایی</option>
-                        <option value="600">نیوە ئەستوور</option>
-                        <option value="700">ئەستوور (پێشنیارکراو)</option>
-                        <option value="900">زۆر ئەستوور</option>
-                      </select>
-                    </div>
-                    <div class="field-group">
-                      <label for="set-receipt-logo-mm">قەبارەی لۆگۆ: <b id="val-receipt-logo-mm">24mm</b></label>
-                      <input id="set-receipt-logo-mm" type="range" min="0" max="50" step="1" value="24" oninput="previewWebsiteSettings()" />
-                    </div>
-                    <div class="field-group">
-                      <label for="set-receipt-qr-mm">قەبارەی QR (0 = بێ QR): <b id="val-receipt-qr-mm">30mm</b></label>
-                      <input id="set-receipt-qr-mm" type="range" min="0" max="50" step="1" value="30" oninput="previewWebsiteSettings()" />
-                    </div>
-                    <div class="field-group">
-                      <label for="set-receipt-margin-mm">بۆشایی لای چەپ و ڕاست: <b id="val-receipt-margin-mm">2mm</b></label>
-                      <input id="set-receipt-margin-mm" type="range" min="0" max="8" step="0.5" value="2" oninput="previewWebsiteSettings()" />
-                    </div>
-                  </div>
-                  <button type="button" class="btn-print" style="margin-top: 10px;" onclick="printTestReceipt()">چاپی تاقیکاری (وەسڵی نموونە)</button>
-                  <div style="font-size: 12px; color: #475569; margin-top: 6px;">دوای گۆڕین، «چاپی تاقیکاری» بکە بۆ بینینی ئەنجام. کە ڕازی بوویت، ڕێکخستنەکان پاشەکەوت بکە.</div>
                 </div>
               </div>
             </div>
@@ -5083,12 +5086,6 @@
       receiptHeaderText: "",
       receiptFooterText: "سوپاس بۆ متمانەتان — هەوارگەی مام غەریب",
       receiptQrText: "",
-      receiptPaperWidth: 80,
-      receiptFontSize: 16,
-      receiptFontWeight: 700,
-      receiptLogoMm: 24,
-      receiptQrMm: 30,
-      receiptSideMarginMm: 2,
       features: {
         showHeader: true,
         showDashboard: true,
@@ -6398,6 +6395,7 @@
       };
       var canSettingsAll = xpCanSection("settings");
       function sectionAllowed(key) {
+        if (key === "entry") return false;
         if (!xpCanSection(key)) return false;
         var fk = featureFor[key];
         if (fk && f[fk] === false && !canSettingsAll) return false;
@@ -6419,7 +6417,7 @@
         t.classList.toggle("nav-locked", locked);
         t.setAttribute("aria-disabled", locked ? "true" : "false");
         t.title = locked ? "ئەم بەشە بۆ هەژمارەکەت کراوە نییە" : "";
-        t.classList.toggle("active", key === activeSection);
+        t.classList.toggle("active", key === activeSection && key !== "entry");
       }
 
       var actBox = document.getElementById("activity-log-box");
@@ -6443,7 +6441,11 @@
 
     function selectSection(sectionName) {
       var wanted = sectionName || "dashboard";
-
+      if (wanted === "entry" && currentUser && xpCanSection("entry")) {
+        closeDrawerMenu();
+        openAddOrderTab();
+        return;
+      }
       if (currentUser && !xpCanSection(wanted)) {
         xpDenied("ئەم بەشە («" + (XP_SECTIONS.filter(function(x) { return x[0] === wanted; })[0] || ["", wanted])[1] + "») بۆ هەژمارەکەت کراوە نییە. بەڕێوەبەر دەتوانێت لە بەشی هەژمارەکان بیکاتەوە.");
         closeDrawerMenu();
@@ -7367,19 +7369,6 @@
       var brandName = (activeReceiptSrc && activeReceiptSrc.brandTitle) ? activeReceiptSrc.brandTitle : "هەوارگەی مام غەریب";
       var extraHdr = (activeReceiptSrc && activeReceiptSrc.receiptHeaderText) ? activeReceiptSrc.receiptHeaderText : "";
       var extraFtr = (activeReceiptSrc && activeReceiptSrc.receiptFooterText) ? activeReceiptSrc.receiptFooterText : "سوپاس بۆ متمانەتان — " + brandName;
-      function rcOpt(key, fb, lo, hi) {
-        var v = activeReceiptSrc ? parseFloat(activeReceiptSrc[key]) : NaN;
-        if (isNaN(v)) v = fb;
-        return Math.min(hi, Math.max(lo, v));
-      }
-      var paperMm = rcOpt("receiptPaperWidth", 80, 40, 120) <= 60 ? 58 : 80;
-      var printableMm = paperMm === 58 ? 48 : 72;
-      var rcFontPx = rcOpt("receiptFontSize", 16, 9, 32);
-      var rcWeight = rcOpt("receiptFontWeight", 700, 300, 900);
-      var rcLogoMm = rcOpt("receiptLogoMm", 24, 0, 60);
-      var rcQrMm = rcOpt("receiptQrMm", 30, 0, 60);
-      var rcSideMm = rcOpt("receiptSideMarginMm", 2, 0, 10);
-      var rcContentMm = Math.max(30, printableMm - 2 * rcSideMm);
 
       function num(v) { return parseFloat(v) || 0; }
       function money(v) { return escapeHtml(formatNumber(num(v))); }
@@ -7466,7 +7455,7 @@
         r.date ? "بەروار: " + r.date + (timeStr ? " " + timeStr : "") : "",
         "کۆی گشتی: " + formatNumber(getOrderTotal(r))
       ].filter(function(x) { return x; }).join("\n");
-      var qrSvg = rcQrMm > 0 ? makeQrSvg(qrText, rcQrMm + "mm") : "";
+      var qrSvg = makeQrSvg(qrText, "30mm");
 
       var isThermal = styleMode === "thermal";
       var titleStr = "پسوولەی ئۆردەر" + (totalCount > 1 ? " (" + indexNum + " لە " + totalCount + ")" : "");
@@ -7503,26 +7492,21 @@
         ".rcpt .sum.total{font-weight:900;font-size:1.15em;}" +
         ".rcpt .ft{text-align:center;margin-top:12px;font-size:.95em;color:#222;}" +
         ".rcpt .qr{text-align:center;margin-top:10px;}" +
-        ".rcpt .qr svg{display:inline-block;width:" + rcQrMm + "mm;height:" + rcQrMm + "mm;}" +
+        ".rcpt .qr svg{display:inline-block;width:30mm;height:30mm;}" +
         // 80mm thermal roll: about 72mm printable width, no page margins.
-        // Size settings from Settings > receipt print (font, paper, logo, QR).
-        ".rcpt{font-size:" + rcFontPx + "px;font-weight:" + rcWeight + ";max-width:" + rcContentMm + "mm;}" +
-        ".rcpt .hd img{max-width:" + rcLogoMm + "mm;max-height:" + rcLogoMm + "mm;}" +
-        ".rcpt td,.rcpt .row .v{font-weight:" + rcWeight + ";}" +
         "@media print{" +
-          "@page{size:" + paperMm + "mm 297mm;margin:0;}" +
-          "html,body{margin:0 !important;padding:0 !important;background:#fff !important;width:" + paperMm + "mm !important;}" +
-          ".rcpt{width:" + rcContentMm + "mm !important;max-width:" + rcContentMm + "mm !important;margin:0 auto !important;padding:3mm 0 6mm !important;font-size:" + rcFontPx + "px !important;line-height:1.4 !important;color:#000 !important;}" +
+          "@page{size:80mm 297mm;margin:0;}" +
+          "html,body{margin:0 !important;padding:0 !important;background:#fff !important;}" +
+          ".rcpt{width:72mm !important;max-width:72mm !important;margin:0 auto !important;padding:3mm 0 6mm !important;font-size:12.5px !important;line-height:1.45 !important;color:#000 !important;}" +
           ".rcpt .c-no{width:16px !important;}" +
           ".rcpt th,.rcpt td{padding:3px 2px !important;}" +
-          ".rcpt .hd img{max-width:" + rcLogoMm + "mm !important;max-height:" + rcLogoMm + "mm !important;}" +
-          ".rcpt,.rcpt *{color:#000 !important;}" +
+          ".rcpt .hd img{max-width:22mm !important;max-height:22mm !important;}" +
           ".rcpt .sum.total{font-size:1.25em !important;}" +
           ".rcpt,.rcpt *{-webkit-print-color-adjust:exact;print-color-adjust:exact;}" +
         "}" +
         "</style></head><body><div class='rcpt'>" +
         "<div class='hd'>" +
-          (logoUrl && rcLogoMm > 0 ? "<img src='" + escapeHtml(logoUrl) + "' alt='' onerror=\"this.style.display='none'\" />" : "") +
+          (logoUrl ? "<img src='" + escapeHtml(logoUrl) + "' alt='' onerror=\"this.style.display='none'\" />" : "") +
           "<div class='brand'>" + escapeHtml(brandName) + "</div>" +
           (extraHdr ? "<div class='hdr-extra'>" + escapeHtml(extraHdr) + "</div>" : "") +
           "<div class='title'>" + escapeHtml(titleStr) + "</div>" +
@@ -7917,29 +7901,6 @@
     }
     window.addEventListener("load", function() { setTimeout(preloadReceiptLogo, 300); });
 
-    // Prints a sample receipt with the settings currently in the form (saved or not).
-    function printTestReceipt() {
-      try { previewWebsiteSettings(); } catch (e) {}
-      var now = new Date();
-      var sample = {
-        id: "local_TEST01",
-        name: "کڕیاری نموونە",
-        phone: "0750 123 4567",
-        city: "سلێمانی",
-        address: "شەقامی سالم",
-        createdBy: currentUser && (currentUser.displayName || currentUser.email) ? (currentUser.displayName || currentUser.email) : "کاشێر",
-        date: now.getFullYear() + "-" + (now.getMonth() < 9 ? "0" : "") + (now.getMonth() + 1) + "-" + (now.getDate() < 10 ? "0" : "") + now.getDate(),
-        createdAt: now.getTime(),
-        items: [
-          { name: "ماسی گۆشت سوور", qty: 2.5, unit: "کیلۆ", price: 12000 },
-          { name: "ماسی گۆشت سپی", qty: 1, unit: "کیلۆ", price: 8500 }
-        ],
-        delivery: 3000,
-        total: 2.5 * 12000 + 8500 + 3000
-      };
-      printHtmlDocumentSafe(buildSingleReceiptHtmlDocument(sample, getReceiptLogoUrl(), 1, 1));
-    }
-
     function printSingleReceipt(docId) {
       var r = records.find(function(item) { return item.id === docId; });
       if (!r) return;
@@ -7981,12 +7942,6 @@
       if (raw.receiptHeaderText != null) base.receiptHeaderText = String(raw.receiptHeaderText);
       if (raw.receiptFooterText != null) base.receiptFooterText = String(raw.receiptFooterText);
       if (raw.receiptQrText != null) base.receiptQrText = String(raw.receiptQrText);
-      if (raw.receiptPaperWidth != null) base.receiptPaperWidth = parseFloat(raw.receiptPaperWidth) || 80;
-      if (raw.receiptFontSize != null) base.receiptFontSize = parseFloat(raw.receiptFontSize) || 16;
-      if (raw.receiptFontWeight != null) base.receiptFontWeight = parseFloat(raw.receiptFontWeight) || 700;
-      if (raw.receiptLogoMm != null && !isNaN(parseFloat(raw.receiptLogoMm))) base.receiptLogoMm = parseFloat(raw.receiptLogoMm);
-      if (raw.receiptQrMm != null && !isNaN(parseFloat(raw.receiptQrMm))) base.receiptQrMm = parseFloat(raw.receiptQrMm);
-      if (raw.receiptSideMarginMm != null && !isNaN(parseFloat(raw.receiptSideMarginMm))) base.receiptSideMarginMm = parseFloat(raw.receiptSideMarginMm);
       if (raw.features && typeof raw.features === "object") {
         var fKeys = Object.keys(base.features);
         for (var i = 0; i < fKeys.length; i++) {
@@ -8256,12 +8211,6 @@
       setVal("set-receipt-header", s.receiptHeaderText || "");
       setVal("set-receipt-footer", s.receiptFooterText || "");
       setVal("set-receipt-qr", s.receiptQrText || "");
-      setVal("set-receipt-paper", String(s.receiptPaperWidth || 80));
-      setVal("set-receipt-font-size", s.receiptFontSize || 16);
-      setVal("set-receipt-font-weight", String(s.receiptFontWeight || 700));
-      setVal("set-receipt-logo-mm", s.receiptLogoMm != null ? s.receiptLogoMm : 24);
-      setVal("set-receipt-qr-mm", s.receiptQrMm != null ? s.receiptQrMm : 30);
-      setVal("set-receipt-margin-mm", s.receiptSideMarginMm != null ? s.receiptSideMarginMm : 2);
 
       var f = s.features || {};
       setChk("feat-show-header", f.showHeader !== false);
@@ -8313,22 +8262,7 @@
       websiteSettings.receiptHeaderText = getStr("set-receipt-header", "");
       websiteSettings.receiptFooterText = getStr("set-receipt-footer", "");
       websiteSettings.receiptQrText = getStr("set-receipt-qr", "");
-      var rcNum = function(id, fb) { var el = document.getElementById(id); var v = el ? parseFloat(el.value) : NaN; return isNaN(v) ? fb : v; };
-      var rcFont = rcNum("set-receipt-font-size", 16);
-      var rcLogo = rcNum("set-receipt-logo-mm", 24);
-      var rcQr = rcNum("set-receipt-qr-mm", 30);
-      var rcMargin = rcNum("set-receipt-margin-mm", 2);
-      var rv1 = document.getElementById("val-receipt-font-size"); if (rv1) rv1.textContent = rcFont + "px";
-      var rv2 = document.getElementById("val-receipt-logo-mm"); if (rv2) rv2.textContent = rcLogo + "mm";
-      var rv3 = document.getElementById("val-receipt-qr-mm"); if (rv3) rv3.textContent = rcQr + "mm";
-      var rv4 = document.getElementById("val-receipt-margin-mm"); if (rv4) rv4.textContent = rcMargin + "mm";
       websiteSettings._previewReceipt = {
-        receiptPaperWidth: rcNum("set-receipt-paper", 80),
-        receiptFontSize: rcFont,
-        receiptFontWeight: rcNum("set-receipt-font-weight", 700),
-        receiptLogoMm: rcLogo,
-        receiptQrMm: rcQr,
-        receiptSideMarginMm: rcMargin,
         receiptStyle: websiteSettings.receiptStyle,
         receiptHeaderText: websiteSettings.receiptHeaderText,
         receiptFooterText: websiteSettings.receiptFooterText,
@@ -8397,13 +8331,6 @@
       updated.receiptHeaderText = strVal("set-receipt-header", "");
       updated.receiptFooterText = strVal("set-receipt-footer", "");
       updated.receiptQrText = strVal("set-receipt-qr", "");
-      var rcSave = function(id, fb) { var el = document.getElementById(id); var v = el ? parseFloat(el.value) : NaN; return isNaN(v) ? fb : v; };
-      updated.receiptPaperWidth = rcSave("set-receipt-paper", 80);
-      updated.receiptFontSize = rcSave("set-receipt-font-size", 16);
-      updated.receiptFontWeight = rcSave("set-receipt-font-weight", 700);
-      updated.receiptLogoMm = rcSave("set-receipt-logo-mm", 24);
-      updated.receiptQrMm = rcSave("set-receipt-qr-mm", 30);
-      updated.receiptSideMarginMm = rcSave("set-receipt-margin-mm", 2);
       updated.features = {
         showHeader: chk("feat-show-header", true),
         showDashboard: chk("feat-show-dashboard", true),
@@ -9559,6 +9486,8 @@
       startSettingsSync();
       startActivityLogsSync();
       xsStartSync();
+      saveAuthSession();
+      startIdleWatch();
       if (!aoSilentLogin) {
         logActivity("چوونە ژوورەوە", "ڕۆڵ: " + getRolesLabelText(rArr));
         showToast("بەخێربێیت " + username + " (" + getRolesLabelText(rArr) + ")");
@@ -9695,7 +9624,117 @@
       });
     }
 
+    // ---- Session persistence: survive refresh, expire after 5 minutes of inactivity ----
+    var AUTH_SESSION_KEY = "hawargay_auth_session_v1";
+    var AUTH_IDLE_LIMIT_MS = 5 * 60 * 1000;
+    var authLastActivity = 0;
+    var authLastSavedAt = 0;
+    var authIdleTimer = null;
+    var authIdleListenersBound = false;
+
+    function saveAuthSession() {
+      if (!currentUser) return;
+      authLastActivity = Date.now();
+      authLastSavedAt = authLastActivity;
+      try {
+        localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify({
+          u: currentUser.username,
+          roles: currentUser.roles,
+          perms: currentUser.perms || null,
+          last: authLastActivity
+        }));
+      } catch (e) {}
+    }
+
+    function touchAuthSession(force) {
+      if (!currentUser) return;
+      var now = Date.now();
+      if (now - authLastActivity > AUTH_IDLE_LIMIT_MS) { authIdleExpire(); return; }
+      authLastActivity = now;
+      if (force || now - authLastSavedAt > 10000) {
+        authLastSavedAt = now;
+        try {
+          var raw = localStorage.getItem(AUTH_SESSION_KEY);
+          if (raw) {
+            var s = JSON.parse(raw);
+            s.last = now;
+            localStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(s));
+          } else {
+            saveAuthSession();
+          }
+        } catch (e) {}
+      }
+    }
+
+    function clearAuthSession() {
+      try { localStorage.removeItem(AUTH_SESSION_KEY); } catch (e) {}
+      if (authIdleTimer) { clearInterval(authIdleTimer); authIdleTimer = null; }
+    }
+
+    function authIdleExpire() {
+      if (!currentUser) return;
+      logout();
+      try { showToast("بەهۆی ٥ خولەک بێکاری، تکایە دووبارە بچۆ ژوورەوە"); } catch (e) {}
+    }
+
+    function startIdleWatch() {
+      if (!authIdleListenersBound) {
+        authIdleListenersBound = true;
+        ["mousedown", "mousemove", "keydown", "touchstart", "scroll", "wheel"].forEach(function(ev) {
+          window.addEventListener(ev, function() { touchAuthSession(false); }, { passive: true, capture: true });
+        });
+        document.addEventListener("visibilitychange", function() {
+          if (!currentUser) return;
+          if (document.visibilityState === "visible") {
+            // Check stored time (another tab may have been active meanwhile).
+            try {
+              var s = JSON.parse(localStorage.getItem(AUTH_SESSION_KEY) || "null");
+              if (s && s.last > authLastActivity) authLastActivity = s.last;
+            } catch (e) {}
+            if (Date.now() - authLastActivity > AUTH_IDLE_LIMIT_MS) authIdleExpire();
+          }
+        });
+      }
+      if (authIdleTimer) clearInterval(authIdleTimer);
+      authIdleTimer = setInterval(function() {
+        if (!currentUser) return;
+        try {
+          var s = JSON.parse(localStorage.getItem(AUTH_SESSION_KEY) || "null");
+          if (!s) { authIdleExpire(); return; } // logged out in another tab
+          if (s.last > authLastActivity) authLastActivity = s.last;
+        } catch (e) {}
+        if (Date.now() - authLastActivity > AUTH_IDLE_LIMIT_MS) authIdleExpire();
+      }, 15000);
+    }
+
+    function tryResumeAuthSession() {
+      if (currentUser) return;
+      var s = null;
+      try { s = JSON.parse(localStorage.getItem(AUTH_SESSION_KEY) || "null"); } catch (e) {}
+      if (!s || !s.u) return;
+      if (!s.last || Date.now() - s.last > AUTH_IDLE_LIMIT_MS) { clearAuthSession(); return; }
+      var realAcc = getAllAccountsMap()[s.u];
+      var acc = realAcc
+        ? { pass: "", roles: realAcc.roles, perms: realAcc.perms }
+        : { pass: "", roles: normalizeRolesArray(s.roles), perms: s.perms || null };
+      var keepRemembered = null;
+      try { keepRemembered = localStorage.getItem(REMEMBERED_LOGIN_KEY); } catch (e) {}
+      aoSilentLogin = true;
+      try {
+        completeLoginSession(s.u, acc, false);
+      } catch (err) {
+        console.error("Session resume error:", err);
+        clearAuthSession();
+      } finally {
+        aoSilentLogin = false;
+        try {
+          if (keepRemembered) localStorage.setItem(REMEMBERED_LOGIN_KEY, keepRemembered);
+        } catch (e) {}
+      }
+    }
+
     function logout() {
+      clearAuthSession();
       ntKnown = null;
       try { toggleProfileMenu(false); } catch (e) {}
       if (currentUser) {
@@ -10012,10 +10051,6 @@
     function setOrderStatus(docId, newStatus) {
       if (!currentUser || !canDriverDeliver(currentUser.roles)) {
         uiAlert("دەسەڵاتی گۆڕینی دۆخی داواکارییەکانت نییە");
-        return;
-      }
-      if (xpIsDriverAccount() && newStatus !== "delivered") {
-        uiAlert("هەژماری شۆفێر تەنیا دەتوانێت داواکاری بکات بە «گەیەندرا».");
         return;
       }
       var permTarget = records.find(function(item) { return item.id === docId; });
@@ -10733,7 +10768,7 @@
         payType: "جۆری پارەدان", payCash: "کاش (نەقد)", userRef: "سەرچاوەی کڕیار", refFriend: "هاوڕێ / ناسیاو",
         refReturning: "کڕیاری پێشوو", refOther: "هی تر", action: "کردار", actSale: "فرۆشتن", actGift: "دیاری",
         actExchange: "گۆڕینەوە", totalCost: "تێچووی زیادە", costName: "ناو", amount: "بڕ", options: "هەڵبژاردنەکان",
-        costNamePh: "بۆ نموونە: گەیاندنی خێرا", ourProducts: "بەرهەمەکانمان", fish: "ماسی:", optionsTitle: "هەڵبژاردنەکان",
+        costNamePh: "بۆ نموونە: گەیاندنی خێرا", ourProducts: "بەرهەمەکانمان", cleanCutTitle: "پاککردنەوە و پارچەکردن", cutTitle: "جۆری پارچەکردن", cutFilletCut: "فیلەی پارچەکراو", cutFillet: "فیلێ (بێ ئێسک)", cutSteak: "ستەیک (پارچەی پان)", cutCubes: "پارچەی بچووک (کیوب)", cutHalves: "دوو لەت", cutWhole: "تەواو (بە سەر و کلکەوە)", cutNote: "تێبینی پاککردنەوە و پارچەکردن", cutNotePh: "بۆ نموونە: سەرەکەی لابەرە، پارچەکان گەورە بن", fish: "ماسی:", optionsTitle: "هەڵبژاردنەکان",
         type: "جۆر:", quantity: "بڕ (کیلۆ)", price: "نرخ", actions: "کردارەکان", addLine: "زیادکردن بۆ داواکاری",
         del: "سڕینەوە", delivery: "نرخی گەیاندن", discount: "داشکاندن", save: "پاشەکەوتکردن",
         saveClose: "پاشەکەوتکردن و داخستن", clear: "پاککردنەوەی فۆڕم", itemsTotal: "کۆی کاڵاکان",
@@ -10763,7 +10798,7 @@
         payType: "Payment Type", payCash: "Cash", userRef: "User References", refFriend: "Friend",
         refReturning: "Returning customer", refOther: "Other", action: "Action", actSale: "Sale", actGift: "Gift",
         actExchange: "Exchange", totalCost: "Total Cost", costName: "Name", amount: "Amount", options: "Options",
-        costNamePh: "e.g. Express delivery", ourProducts: "Our Products", fish: "Fish:", optionsTitle: "Options",
+        costNamePh: "e.g. Express delivery", ourProducts: "Our Products", cleanCutTitle: "Cleaning & Cutting", cutTitle: "Cut type", cutFilletCut: "Cut fillet", cutFillet: "Fillet (boneless)", cutSteak: "Steaks", cutCubes: "Small pieces (cubes)", cutHalves: "Two halves", cutWhole: "Whole (head & tail on)", cutNote: "Cleaning & cutting note", cutNotePh: "e.g. remove the head, large pieces", fish: "Fish:", optionsTitle: "Options",
         type: "Type:", quantity: "Quantity", price: "Price", actions: "Actions", addLine: "Add to order",
         del: "Delete", delivery: "Delivery", discount: "Discount", save: "Save",
         saveClose: "Save & close", clear: "Clear form", itemsTotal: "Items total",
@@ -10793,7 +10828,7 @@
         payType: "طريقة الدفع", payCash: "نقداً", userRef: "مصدر الزبون", refFriend: "صديق",
         refReturning: "زبون سابق", refOther: "أخرى", action: "الإجراء", actSale: "بيع", actGift: "هدية",
         actExchange: "استبدال", totalCost: "التكاليف الإضافية", costName: "الاسم", amount: "المبلغ", options: "الخيارات",
-        costNamePh: "مثال: توصيل سريع", ourProducts: "منتجاتنا", fish: "سمك:", optionsTitle: "الخيارات",
+        costNamePh: "مثال: توصيل سريع", ourProducts: "منتجاتنا", cleanCutTitle: "التنظيف والتقطيع", cutTitle: "نوع التقطيع", cutFilletCut: "فيليه مقطع", cutFillet: "فيليه (بدون عظم)", cutSteak: "ستيك (شرائح)", cutCubes: "قطع صغيرة (مكعبات)", cutHalves: "نصفين", cutWhole: "كامل (بالرأس والذيل)", cutNote: "ملاحظة التنظيف والتقطيع", cutNotePh: "مثال: إزالة الرأس، قطع كبيرة", fish: "سمك:", optionsTitle: "الخيارات",
         type: "النوع:", quantity: "الكمية (كغ)", price: "السعر", actions: "الإجراءات", addLine: "إضافة إلى الطلب",
         del: "حذف", delivery: "سعر التوصيل", discount: "الخصم", save: "حفظ",
         saveClose: "حفظ وإغلاق", clear: "مسح النموذج", itemsTotal: "مجموع المواد",
@@ -11078,6 +11113,27 @@
     }
 
     /* ---- products & options ---- */
+    var AO_CUT_LABELS = { fillet: "فیلێ", fillet_cut: "فیلەی پارچەکراو", steak: "ستەیک", cubes: "پارچەی بچووک", halves: "دوو لەت", whole: "تەواو" };
+    function aoGetCut() {
+      var el = document.querySelector("input[name='ao-cut']:checked");
+      return el ? el.value : "none";
+    }
+    function aoSetCut(v) {
+      var els = document.querySelectorAll("input[name='ao-cut']");
+      for (var i = 0; i < els.length; i++) els[i].checked = els[i].value === v;
+    }
+    var aoCutWas = null;
+    function aoCutDown(ev) {
+      var lb = ev.target.closest ? ev.target.closest("label.ao-radio") : null;
+      var inp = lb ? lb.querySelector("input[name='ao-cut']") : null;
+      aoCutWas = inp && inp.checked ? inp : null;
+    }
+    function aoCutClick(ev) {
+      var t = ev.target;
+      if (t && t.name === "ao-cut" && aoCutWas === t) t.checked = false;
+      if (t && t.name === "ao-cut") aoCutWas = null;
+    }
+
     function aoRenderProducts() {
       var box = document.getElementById("ao-products-box");
       if (!box) return;
@@ -11421,6 +11477,7 @@
       var sets = { "ao-city": "", "ao-status": "pending", "ao-driver": "", "ao-payment": "cash", "ao-userref": "", "ao-action": "sale", "ao-discount-type": "" };
       Object.keys(sets).forEach(function(k) { var el = document.getElementById(k); if (el) el.value = sets[k]; });
       var cl = document.getElementById("ao-cleaning"); if (cl) cl.checked = false;
+      aoSetCut("none"); var cn = document.getElementById("ao-cut-note"); if (cn) cn.value = "";
       var sc = document.getElementById("ao-schedule"); if (sc) sc.value = aoNowLocalInput();
       var mb = document.getElementById("ao-match"); if (mb) { mb.classList.remove("show"); mb.innerHTML = ""; }
       aoLines = [];
@@ -11468,6 +11525,7 @@
       aoPopulateDrivers();
       setV("ao-note", r.note); setV("ao-driver-note", r.driverNote); setV("ao-manager-note", r.managerNote);
       var cl = document.getElementById("ao-cleaning"); if (cl) cl.checked = !!r.needCleaning;
+      aoSetCut(r.cutType || "none"); setV("ao-cut-note", r.cutNote || "");
       setV("ao-payment", r.paymentType || "cash"); setV("ao-userref", r.userReference || ""); setV("ao-action", r.orderAction || "sale");
       setV("ao-delivery", r.delivery != null ? r.delivery : "");
       setV("ao-discount", r.discount != null && parseFloat(r.discount) ? r.discount : "");
@@ -11561,6 +11619,8 @@
         priority: document.getElementById("ao-priority").value === "" ? "" : (parseInt(document.getElementById("ao-priority").value, 10) || 0),
         assignedDriver: driver,
         needCleaning: !!document.getElementById("ao-cleaning").checked,
+        cutType: aoGetCut(),
+        cutNote: String((document.getElementById("ao-cut-note") || {}).value || "").trim(),
         driverNote: String(document.getElementById("ao-driver-note").value || "").trim(),
         managerNote: String(document.getElementById("ao-manager-note").value || "").trim(),
         paymentType: document.getElementById("ao-payment").value || "cash",
@@ -11938,8 +11998,6 @@
     }
     function xpCan(key) { return !!(currentUser && xpPerms()[key]); }
     function xpCanSection(sec) { return xpCan("sec_" + sec); }
-    // A driver account (marked "isDriver" in its permissions) may only mark orders as delivered.
-    function xpIsDriverAccount() { return xpCan("isDriver"); }
     function xpAllowedSections() { return XP_SECTIONS.map(function(s) { return s[0]; }).filter(xpCanSection); }
     function xpIsOwnOrder(r) {
       if (!currentUser || !r) return false;
@@ -13409,7 +13467,9 @@
         return "<div class='lb'><div class='top'><b>" + escapeHtml(r.invoiceNumber ? "#" + r.invoiceNumber : "") + "</b><span>" + escapeHtml(xsKg(getOrderKgBreakdown(r).total)) + " کیلۆ</span></div>" +
           "<div class='nm'>" + escapeHtml(r.name || "") + "</div><div dir='ltr' class='ph'>" + escapeHtml(posFmtPhone(r.phone)) + "</div>" +
           "<div class='ad'>" + escapeHtml(getCityDisplayLabel(detectOrderCity(r)) + (r.neighborhood ? " — " + r.neighborhood : "") + " — " + (r.address || "")) + "</div>" +
-          (r.needCleaning ? "<div class='cl'>پاککردنەوە ✓</div>" : "") + "</div>";
+          (r.needCleaning ? "<div class='cl'>پاککردنەوە ✓</div>" : "") +
+          (r.cutType && r.cutType !== "none" && AO_CUT_LABELS[r.cutType] ? "<div class='cl'>پارچەکردن: " + escapeHtml(AO_CUT_LABELS[r.cutType]) + "</div>" : "") +
+          (r.cutNote ? "<div class='cl'>" + escapeHtml(r.cutNote) + "</div>" : "") + "</div>";
       }).join("");
       printHtmlDocumentSafe("<!DOCTYPE html><html lang='ckb' dir='rtl'><head><meta charset='UTF-8'><title>لەیبڵ " + escapeHtml(d) + "</title><style>body{font-family:system-ui,Tahoma,sans-serif;margin:10px}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.lb{border:1.5px dashed #0b8457;border-radius:8px;padding:8px;page-break-inside:avoid;font-size:12px}.top{display:flex;justify-content:space-between;color:#0b8457}.nm{font-size:15px;font-weight:800;margin-top:4px}.ph{text-align:right;font-weight:700}.ad{color:#334155;margin-top:2px}.cl{margin-top:4px;color:#c2410c;font-weight:700}</style></head><body><div class='grid'>" + cards + "</div><script>window.onload=function(){setTimeout(function(){window.focus();window.print();},200);};<\/script></body></html>");
     }
@@ -13450,7 +13510,7 @@
         kg: "کیلۆ", action: "کردار", priority: "ژمارەی پێشینەیی", phone: "تەلەفۆن", neighborhood: "گەڕەک", address: "ناونیشان",
         date: "بەروار", isReady: "ئامادەیە؟", completed: "تەواو بووە", payment: "پارەدان", options: "هەڵبژاردنەکان",
         isDelivered: "گەیەندراوە؟", cleaning: "پاککردنەوە", actions: "کردارەکان", yes: "بەڵێ", no: "نەخێر",
-        totalColon: "کۆی گشتی:", prev: "پێشوو", next: "دواتر", info: "نیشاندانی {a} بۆ {b} لە {n} تۆمار",
+        totalColon: "کۆی گشتی:", grandTotal: "کۆی گشتی", prev: "پێشوو", next: "دواتر", info: "نیشاندانی {a} بۆ {b} لە {n} تۆمار",
         empty: "هیچ داواکارییەک نییە بەم فلتەرانە", actSale: "فرۆشتن", actGift: "دیاری", actExchange: "گۆڕینەوە",
         cleanBadge: "پاککردنەوە", print: "چاپکردن", edit: "دەستکاری", del: "سڕینەوە", qcToggle: "پشکنینی کوالیتی",
         toOnWay: "خستنە سەر ڕێگا", toDelivered: "وەرگیرا", toNotDelivered: "نەگەیشت", markPaid: "وەرگرتنی پارە",
@@ -13480,7 +13540,7 @@
         kg: "kg", action: "Action", priority: "Priority Number", phone: "Phone", neighborhood: "Neighborhoods", address: "Address",
         date: "Date", isReady: "Is Ready?", completed: "Completed", payment: "Payment", options: "Options",
         isDelivered: "Is Delivered?", cleaning: "Cleaning", actions: "Actions", yes: "Yes", no: "No",
-        totalColon: "Total :", prev: "Previous", next: "Next", info: "Showing {a} to {b} of {n} entries",
+        totalColon: "Total :", grandTotal: "Total", prev: "Previous", next: "Next", info: "Showing {a} to {b} of {n} entries",
         empty: "No orders match these filters", actSale: "Sale", actGift: "Gift", actExchange: "Exchange",
         cleanBadge: "Cleaning", print: "Print", edit: "Edit", del: "Delete", qcToggle: "Quality control",
         toOnWay: "Set on the way", toDelivered: "Delivered", toNotDelivered: "Not delivered", markPaid: "Receive payment",
@@ -13510,7 +13570,7 @@
         kg: "كغ", action: "الإجراء", priority: "رقم الأولوية", phone: "الهاتف", neighborhood: "الحي", address: "العنوان",
         date: "التاريخ", isReady: "جاهز؟", completed: "مكتمل", payment: "الدفع", options: "الخيارات",
         isDelivered: "تم التوصيل؟", cleaning: "التنظيف", actions: "الإجراءات", yes: "نعم", no: "لا",
-        totalColon: "المجموع:", prev: "السابق", next: "التالي", info: "عرض {a} إلى {b} من {n} سجل",
+        totalColon: "المجموع:", grandTotal: "المجموع", prev: "السابق", next: "التالي", info: "عرض {a} إلى {b} من {n} سجل",
         empty: "لا توجد طلبات مطابقة لهذه الفلاتر", actSale: "بيع", actGift: "هدية", actExchange: "استبدال",
         cleanBadge: "تنظيف", print: "طباعة", edit: "تعديل", del: "حذف", qcToggle: "فحص الجودة",
         toOnWay: "في الطريق", toDelivered: "مستلم", toNotDelivered: "لم يصل", markPaid: "استلام الدفعة",
@@ -13680,7 +13740,7 @@
 
     function posIsReady(r) { return !!(r && (r.qualityChecked || r.completed)); }
     function posSetReady(id, on) {
-      if (!currentUser || !xpCan("prepFlags") || xpIsDriverAccount()) { uiAlert(posT("noPerm")); return; }
+      if (!currentUser || !xpCan("prepFlags")) { uiAlert(posT("noPerm")); return; }
       var nowTs = getTrustedNowMs();
       posUpdateOrders([id], function() { return on ? { qualityChecked: true, completed: true, qcBy: currentUser.username, qcAt: nowTs, completedBy: currentUser.username, completedAt: nowTs } : { qualityChecked: false, completed: false }; }, on ? "ئامادەکردنی داواکاری" : "گەڕاندنەوە بۆ چاوەڕوانی");
     }
@@ -13726,7 +13786,9 @@
       var byDate = {};
       for (var i = 0; i < records.length; i++) {
         var r = records[i];
-        var d = String(r.date || "");
+        // Daily counter: orders of the same date are numbered (1), (2), (3)... in the order they were entered.
+        var ct = parseFloat(r.createdAt) || 0;
+        var d = String(r.date || "").slice(0, 10) || (ct ? (function(dt) { return dt.getFullYear() + "-" + String(dt.getMonth() + 1).padStart(2, "0") + "-" + String(dt.getDate()).padStart(2, "0"); })(new Date(ct)) : "");
         if (!byDate[d]) byDate[d] = [];
         byDate[d].push({ id: r.id, t: parseFloat(r.createdAt) || 0, i: records.length - i });
       }
@@ -13807,6 +13869,7 @@
           case "total": return getOrderTotal(r);
           case "delivered": return normalizeStatus(r.status) === "delivered" ? 1 : 0;
           case "cleaning": return r.needCleaning ? 1 : 0;
+          case "grandtotal": return getOrderTotal(r);
         }
         return 0;
       }
@@ -13877,9 +13940,8 @@
       var canEnter = canEnterOrders(roles);
       var canDel = canDeleteOrders(roles);
       var canDeliver = canDriverDeliver(roles);
-      var posDriverOnly = xpIsDriverAccount();
-      var canPay = canManagePayments(roles) && !posDriverOnly;
-      var canFlag = xpCan("prepFlags") && !posDriverOnly;
+      var canPay = canManagePayments(roles);
+      var canFlag = xpCan("prepFlags");
 
       var addBtn = document.getElementById("pos-add-btn");
       if (addBtn) addBtn.style.display = canEnter ? "" : "none";
@@ -13912,7 +13974,11 @@
       var pageItems = filtered.slice(start, start + size);
 
       var sumKg = 0;
-      for (var s = 0; s < filtered.length; s++) sumKg += getOrderKgBreakdown(filtered[s]).total;
+      var sumMoney = 0;
+      for (var s = 0; s < filtered.length; s++) {
+        sumKg += getOrderKgBreakdown(filtered[s]).total;
+        sumMoney += getOrderTotal(filtered[s]);
+      }
 
       var yes = "<span class='pos-yes'>" + escapeHtml(posT("yes")) + "</span>";
       var no = "<span class='pos-no'>" + escapeHtml(posT("no")) + "</span>";
@@ -13948,12 +14014,6 @@
           nextBtns += "<button type='button' class='pos-next ok' data-status-id='" + id + "' data-next-status='delivered'>✅ " + escapeHtml(posT("toDelivered")) + "</button>";
           nextBtns += "<button type='button' class='pos-next no' data-status-id='" + id + "' data-next-status='not_delivered'>❌ " + escapeHtml(posT("toNotDelivered")) + "</button>";
         }
-        // Driver accounts: the only button is "delivered".
-        if (posDriverOnly) {
-          nextBtns = (st === "pending" || st === "on_way")
-            ? "<button type='button' class='pos-next ok' data-status-id='" + id + "' data-next-status='delivered'>✅ " + escapeHtml(posT("toDelivered")) + "</button>"
-            : "";
-        }
         var stageHtml = stepper + (nextBtns ? "<div class='pos-next-row'>" + nextBtns + "</div>" : "");
 
         var paidAmt = parseFloat(r.paidAmount) || 0;
@@ -13984,15 +14044,16 @@
           "<td" + L("options") + ">" + posOptionsHtml(r) + "</td>" +
           "<td class='pc-stage'" + L("stage") + ">" + stageHtml + "</td>" +
           "<td class='pc-hide'" + L("cleaning") + ">" + (r.needCleaning ? yes : no) + "</td>" +
+          "<td class='pos-grand-total' style='white-space:nowrap;font-weight:700;'" + L("grandTotal") + "><bdi dir='ltr'>IQD " + escapeHtml(posMoney(getOrderTotal(r))) + "</bdi></td>" +
           "<td class='pc-actions'" + L("actions") + "><div class='pos-icons'>" + icons + "</div></td>" +
         "</tr>";
       }
-      if (!pageItems.length) html = "<tr class='dt-empty'><td colspan='16'>" + escapeHtml(posT("empty")) + "</td></tr>";
+      if (!pageItems.length) html = "<tr class='dt-empty'><td colspan='17'>" + escapeHtml(posT("empty")) + "</td></tr>";
       tbody.innerHTML = html;
 
       var foot = document.getElementById("pos-foot");
       if (foot) {
-        foot.innerHTML = total === 0 ? "" : "<tr><td>" + escapeHtml(posT("totalColon")) + "</td><td>" + escapeHtml(sumKg.toLocaleString("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 3 })) + "</td>" + new Array(15).join("<td></td>") + "</tr>";
+        foot.innerHTML = total === 0 ? "" : "<tr><td>" + escapeHtml(posT("totalColon")) + "</td><td>" + escapeHtml(sumKg.toLocaleString("en-US", { minimumFractionDigits: 3, maximumFractionDigits: 3 })) + "</td>" + new Array(14).join("<td></td>") + "<td class='pos-grand-total' style='white-space:nowrap;font-weight:800;'><bdi dir='ltr'>IQD " + escapeHtml(posMoney(sumMoney)) + "</bdi></td><td></td></tr>";
       }
       var info = document.getElementById("pos-page-info");
       if (info) info.textContent = posT("info").replace("{a}", total ? start + 1 : 0).replace("{b}", Math.min(start + size, total)).replace("{n}", total);
@@ -14067,7 +14128,6 @@
     }
 
     function posTogglePayment(id) {
-      if (xpIsDriverAccount()) { uiAlert(posT("noPerm")); return; }
       var rec = records.find(function(x) { return x.id === id; });
       if (!rec) return;
       var paid = normalizePaymentStatus(rec.paymentStatus) === "paid";
@@ -14085,12 +14145,51 @@
     }
 
     function nextInvoiceNumber() {
-      var max = 1000;
+      var max = 0; // first order gets #1, then +1 for every new order
       for (var i = 0; i < records.length; i++) {
         var n = parseInt(records[i].invoiceNumber, 10);
         if (!isNaN(n) && n > max) max = n;
       }
       return max + 1;
+    }
+
+    // One-time fix: old orders were numbered from 1001. Renumber every order 1, 2, 3...
+    // by the time it was entered. Runs only while the old numbering is detected
+    // (smallest number >= 1001), so after it has run once it never runs again.
+    var invoiceMigrationRunning = false;
+    function invoiceMigrateIfNeeded() {
+      if (invoiceMigrationRunning || !currentUser || !canEnterOrders(currentUser.roles)) return;
+      if (!isCloudReady || !db || !records.length) return;
+      var minNo = Infinity;
+      for (var i = 0; i < records.length; i++) {
+        var n = parseInt(records[i].invoiceNumber, 10);
+        if (!isNaN(n) && n < minNo) minNo = n;
+      }
+      if (!(minNo >= 1001 && minNo !== Infinity)) return;
+      invoiceMigrationRunning = true;
+      var sorted = records.slice().sort(function(a, b) {
+        return ((parseFloat(a.createdAt) || 0) - (parseFloat(b.createdAt) || 0)) ||
+          ((parseInt(a.invoiceNumber, 10) || 0) - (parseInt(b.invoiceNumber, 10) || 0)) ||
+          String(a.id).localeCompare(String(b.id));
+      });
+      var jobs = [];
+      for (var k = 0; k < sorted.length; k++) {
+        var rec = sorted[k];
+        var newNo = k + 1;
+        if (parseInt(rec.invoiceNumber, 10) === newNo) continue;
+        rec.invoiceNumber = newNo;
+        if (String(rec.id).indexOf("local_") !== 0) {
+          jobs.push(db.collection("orders").doc(rec.id).set({ invoiceNumber: newNo }, { merge: true }));
+        }
+      }
+      saveLocalCache();
+      renderTable();
+      Promise.all(jobs).then(function() {
+        try { logActivity("ڕێکخستنەوەی ژمارەی پسوولە", "1 تا " + sorted.length); } catch (e) {}
+        showToast("ژمارەی پسوولەکان ڕێکخرانەوە: 1 تا " + sorted.length);
+      }).catch(function(err) {
+        console.error("Invoice renumber error:", err);
+      }).then(function() { invoiceMigrationRunning = false; });
     }
 
     function posUpdateInvoiceNumbers() {
@@ -14328,6 +14427,9 @@
         renderMonthlyAccountingSection();
         updateStockUI();
         renderDashboard();
+        if (snapshot.metadata && !snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites) {
+          try { invoiceMigrateIfNeeded(); } catch (migErr) { console.error(migErr); }
+        }
       }, function(err) {
         console.error("Firestore orders error:", err);
         if (statusEl) {
@@ -14460,6 +14562,7 @@
     restyleLegacySections();
     loadRememberedLogin();
     aoTryResumeSession();
+    tryResumeAuthSession();
   </script>
 
 <script>

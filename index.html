@@ -2548,6 +2548,8 @@
       background: #fff; border: 1.5px solid #9fb2cf; border-radius: 6px; box-sizing: border-box;
     }
     .ao-table input { height: 42px; font-size: 14.5px; }
+    .ao-field input#ao-schedule { height: 56px; font-size: 18px; font-weight: 600; cursor: pointer; }
+    .ao-field > label[for="ao-schedule"] { font-size: 16.5px; font-weight: 700; }
     .ao-field input:focus, .ao-field select:focus, .ao-table input:focus {
       outline: none; border-color: #4cc38a; box-shadow: 0 0 0 3px rgba(76,195,138,.15);
     }
@@ -2700,7 +2702,9 @@
     .pos-head-row { display: flex; align-items: flex-end; gap: 14px 16px; flex-wrap: wrap; }
     .pos-inv-field { flex: 1 1 300px; max-width: 420px; }
     .pos-sched-field { flex: 0 0 auto; }
-    .pos-sched-field input { min-width: 170px; }
+    .pos-sched-field { flex: 0 0 auto; min-width: 240px; }
+    .pos-sched-field label { font-size: 16.5px; font-weight: 700; }
+    .pos-sched-field input { min-width: 240px; min-height: 52px; font-size: 18px; font-weight: 600; padding: 10px 14px; }
     .pos-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .pos-btn {
       height: 50px; border: 0; border-radius: 6px; padding: 0 22px; cursor: pointer; font-family: inherit;
@@ -2760,6 +2764,8 @@
     .pos-badge { background: #4cc38a; color: #fff; border-radius: 3px; padding: 4px 11px; font-size: 14.5px; white-space: nowrap; }
     .pos-badge.extra { background: #34c38f; }
     .pos-badge.clean { background: #14b8a6; }
+    .pos-badge.cut { background: #f59e0b; }
+    .pos-cut-type { display: block; margin-top: 4px; font-weight: 700; color: #b45309; white-space: nowrap; }
     .pos-st-chip { display: inline-block; margin-top: 6px; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
     .pos-st-chip.pending { background: #ffedd5; color: #c2410c; }
     .pos-st-chip.on_way { background: #dcfce7; color: #15803d; }
@@ -3078,7 +3084,6 @@
     .pos-next.no { background: #fee2e2; color: #b91c1c; }
     .pos-next.undo { background: #f1f5f9; color: #475569; padding: 7px 10px; }
     .pos-partial { color: #c2410c !important; font-weight: 700; }
-    .pos-quick-dates { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0 0; }
     .pos-filter-toggle { display: none; }
     .pc-mobile-name { display: none; }
     .xs-activity-box { margin-top: 22px; }
@@ -4026,12 +4031,6 @@
                   <label for="pos-user" data-pos="user">کڕیار</label>
                   <input id="pos-user" type="text" autocomplete="off" data-pos-ph="userPh" placeholder="گەڕان" oninput="posApplyFilters()" />
                 </div>
-              </div>
-              <div class="pos-quick-dates">
-                <button type="button" class="day-tab" data-qd="today" onclick="posQuickDate('today')" data-pos="qdToday">ئەمڕۆ</button>
-                <button type="button" class="day-tab" data-qd="tomorrow" onclick="posQuickDate('tomorrow')" data-pos="qdTomorrow">سبەی</button>
-                <button type="button" class="day-tab" data-qd="week" onclick="posQuickDate('week')" data-pos="qdWeek">٧ ڕۆژی ڕابردوو</button>
-                <button type="button" class="day-tab" data-qd="all" onclick="posQuickDate('all')" data-pos="qdAll">هەموو ڕۆژەکان</button>
               </div>
               <div class="of-row of-row-dates">
                 <div class="of-field">
@@ -11246,17 +11245,10 @@
         aoEditingLineIdx = -1;
       } else {
         aoEditingLineIdx = -1;
-        var merged = false;
-        for (var i = 0; i < aoLines.length; i++) {
-          if (aoLines[i].key === opt.key && (parseFloat(aoLines[i].price) || 0) === price) {
-            var prevRaw = aoLines[i].rawQty != null ? parseFloat(aoLines[i].rawQty) : (parseFloat(aoLines[i].qty) || 0) * (opt.rawRatio || 1);
-            aoLines[i].qty = formatNumber((parseFloat(aoLines[i].qty) || 0) + qty);
-            if (hasRaw) aoLines[i].rawQty = formatNumber(prevRaw + rawQty);
-            merged = true;
-            break;
-          }
-        }
-        if (!merged) { var nl = { key: opt.key, qty: formatNumber(qty), price: price }; if (hasRaw) nl.rawQty = formatNumber(rawQty); aoLines.push(nl); }
+        // هەر جارێک زیادکردن = ڕیزێکی جیاواز (تێکەڵ ناکرێت لەگەڵ ڕیزی هاوجۆر)
+        var nl = { key: opt.key, qty: formatNumber(qty), price: price };
+        if (hasRaw) nl.rawQty = formatNumber(rawQty);
+        aoLines.push(nl);
       }
       aoOptionInputs[opt.key] = { qty: 1, price: opt.price };
       delete aoRawManual[opt.key];
@@ -13522,7 +13514,7 @@
         confirmPaid: "پارەی ئەم داواکارییە وەرگیرا؟", confirmUnpaid: "دۆخی پارەدان بگەڕێتەوە بۆ نەدراو؟",
         done: "نوێکرایەوە", noPerm: "دەسەڵاتی ئەم کارەت نییە", nothingToExport: "هیچ داواکارییەک نییە بۆ ناردنە دەرەوە.",
         exported: "فایلی Excel داگیرا",
-        qdToday: "ئەمڕۆ", qdTomorrow: "سبەی", qdWeek: "٧ ڕۆژی ڕابردوو", qdAll: "هەموو ڕۆژەکان", filtersBtn: "فلتەر و گەڕان",
+        filtersBtn: "فلتەر و گەڕان",
         stage: "قۆناغ", stReady: "ئامادەیە", markReady: "ئامادەیە", undoReady: "گەڕاندنەوە بۆ چاوەڕوانی", partialPaid: "بەشێکی دراوە"
       },
       en: {
@@ -13552,7 +13544,7 @@
         confirmPaid: "Mark this order as paid?", confirmUnpaid: "Set this order back to unpaid?",
         done: "Updated", noPerm: "You don't have permission for this", nothingToExport: "There are no orders to export.",
         exported: "Excel file downloaded",
-        qdToday: "Today", qdTomorrow: "Tomorrow", qdWeek: "Last 7 days", qdAll: "All days", filtersBtn: "Filters & search",
+        filtersBtn: "Filters & search",
         stage: "Stage", stReady: "Ready", markReady: "Ready", undoReady: "Back to waiting", partialPaid: "Partly paid"
       },
       ar: {
@@ -13582,13 +13574,20 @@
         confirmPaid: "تأكيد استلام دفعة هذا الطلب؟", confirmUnpaid: "إرجاع حالة الدفع إلى غير مدفوع؟",
         done: "تم التحديث", noPerm: "ليست لديك صلاحية لهذا الإجراء", nothingToExport: "لا توجد طلبات للتصدير.",
         exported: "تم تنزيل ملف Excel",
-        qdToday: "اليوم", qdTomorrow: "غداً", qdWeek: "آخر ٧ أيام", qdAll: "كل الأيام", filtersBtn: "الفلاتر والبحث",
+        filtersBtn: "الفلاتر والبحث",
         stage: "المرحلة", stReady: "جاهز", markReady: "جاهز", undoReady: "إرجاع للانتظار", partialPaid: "مدفوع جزئياً"
       }
     };
 
     function posLang() {
       return (typeof currentSystemLang !== "undefined" && POS_I18N[currentSystemLang]) ? currentSystemLang : "ckb";
+    }
+    var POS_CUT_KEYS = { fillet: "cutFillet", fillet_cut: "cutFilletCut", steak: "cutSteak", cubes: "cutCubes", halves: "cutHalves", whole: "cutWhole" };
+    function posCutLabel(r, lang) {
+      var k = r && POS_CUT_KEYS[r.cutType];
+      if (!k) return "";
+      var dict = AO_I18N[lang || posLang()] || AO_I18N.ckb;
+      return dict[k] || AO_I18N.ckb[k] || "";
     }
     function posT(key) {
       var v = POS_I18N[posLang()][key];
@@ -13845,6 +13844,8 @@
         }
       }
       if (r.needCleaning) rows.push("<div class='pos-badge-row'><span class='pos-badge clean'>" + escapeHtml(posT("cleanBadge")) + "</span></div>");
+      var cutLbl = posCutLabel(r);
+      if (cutLbl) rows.push("<div class='pos-badge-row'><span class='pos-badge cut'>✂ " + escapeHtml(cutLbl) + "</span></div>");
       return "<div class='pos-badges'>" + rows.join("") + "</div>";
     }
 
@@ -13897,17 +13898,6 @@
       return html;
     }
 
-    function posQuickDate(kind) {
-      var f = document.getElementById("pos-from"), t = document.getElementById("pos-to");
-      var today = getTodayDate();
-      function addDays(n) { var d = new Date(getTrustedNowMs() + n * 86400000); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
-      if (kind === "today") { f.value = today; t.value = today; }
-      else if (kind === "tomorrow") { f.value = addDays(1); t.value = addDays(1); }
-      else if (kind === "week") { f.value = addDays(-6); t.value = today; }
-      else { f.value = ""; t.value = ""; }
-      posApplyFilters();
-    }
-
     function posChangePageSize(v) {
       posPageSize = v === "ALL" ? "ALL" : (parseInt(v, 10) || 10);
       posCurrentPage = 1;
@@ -13920,10 +13910,6 @@
       posInitOnce();
       applyPosLabels();
       (function() {
-        var today = getTodayDate();
-        function addDays(n) { var d = new Date(getTrustedNowMs() + n * 86400000); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
-        var cur = !posFilter.from && !posFilter.to ? "all" : (posFilter.from === today && posFilter.to === today ? "today" : (posFilter.from === addDays(1) && posFilter.to === addDays(1) ? "tomorrow" : (posFilter.from === addDays(-6) && posFilter.to === today ? "week" : "")));
-        document.querySelectorAll("#records-section .pos-quick-dates [data-qd]").forEach(function(b) { b.classList.toggle("active", b.getAttribute("data-qd") === cur); });
         var n = 0;
         if (posFilter.status !== "ACTIVE") n++;
         if (selectedCityFilter && selectedCityFilter !== "ALL") n++;
@@ -14043,7 +14029,7 @@
           "<td" + L("payment") + ">" + payBtn + "</td>" +
           "<td" + L("options") + ">" + posOptionsHtml(r) + "</td>" +
           "<td class='pc-stage'" + L("stage") + ">" + stageHtml + "</td>" +
-          "<td class='pc-hide'" + L("cleaning") + ">" + (r.needCleaning ? yes : no) + "</td>" +
+          "<td class='pc-hide'" + L("cleaning") + ">" + (r.needCleaning ? yes : no) + (posCutLabel(r) ? "<span class='pos-cut-type'>✂ " + escapeHtml(posCutLabel(r)) + "</span>" : "") + (r.cutNote ? "<span class='sub-detail'>" + escapeHtml(r.cutNote) + "</span>" : "") + "</td>" +
           "<td class='pos-grand-total' style='white-space:nowrap;font-weight:700;'" + L("grandTotal") + "><bdi dir='ltr'>IQD " + escapeHtml(posMoney(getOrderTotal(r))) + "</bdi></td>" +
           "<td class='pc-actions'" + L("actions") + "><div class='pos-icons'>" + icons + "</div></td>" +
         "</tr>";
@@ -14153,25 +14139,31 @@
       return max + 1;
     }
 
-    // One-time fix: old orders were numbered from 1001. Renumber every order 1, 2, 3...
-    // by the time it was entered. Runs only while the old numbering is detected
-    // (smallest number >= 1001), so after it has run once it never runs again.
+    // Automatic invoice numbering: every order is numbered 1, 2, 3... by the time it was
+    // entered (createdAt; older orders without it fall back to their date). Runs after every
+    // fresh server snapshot and fixes duplicates, missing numbers, gaps and the old 1001+
+    // scheme. When the numbers are already correct it writes nothing.
     var invoiceMigrationRunning = false;
+    function invoiceOrderTime(r) {
+      var c = parseFloat(r.createdAt) || 0;
+      if (c > 0) return c;
+      var d = Date.parse(String(r.scheduleAt || r.date || ""));
+      return isNaN(d) ? 0 : d;
+    }
     function invoiceMigrateIfNeeded() {
       if (invoiceMigrationRunning || !currentUser || !canEnterOrders(currentUser.roles)) return;
       if (!isCloudReady || !db || !records.length) return;
-      var minNo = Infinity;
-      for (var i = 0; i < records.length; i++) {
-        var n = parseInt(records[i].invoiceNumber, 10);
-        if (!isNaN(n) && n < minNo) minNo = n;
-      }
-      if (!(minNo >= 1001 && minNo !== Infinity)) return;
-      invoiceMigrationRunning = true;
       var sorted = records.slice().sort(function(a, b) {
-        return ((parseFloat(a.createdAt) || 0) - (parseFloat(b.createdAt) || 0)) ||
+        return (invoiceOrderTime(a) - invoiceOrderTime(b)) ||
           ((parseInt(a.invoiceNumber, 10) || 0) - (parseInt(b.invoiceNumber, 10) || 0)) ||
           String(a.id).localeCompare(String(b.id));
       });
+      var needed = false;
+      for (var c = 0; c < sorted.length; c++) {
+        if (parseInt(sorted[c].invoiceNumber, 10) !== c + 1) { needed = true; break; }
+      }
+      if (!needed) return;
+      invoiceMigrationRunning = true;
       var jobs = [];
       for (var k = 0; k < sorted.length; k++) {
         var rec = sorted[k];
@@ -14249,7 +14241,7 @@
           hasFinance ? xlsxNum(formatNumber(parseFloat(r.paidAmount) || 0)) : "***",
           items, hasFinance ? xlsxNum(formatNumber(getOrderTotal(r))) : "***",
           st === "pending" ? "چاوەڕوانە" : (st === "on_way" ? "لە ڕێگادایە" : (st === "delivered" ? "گەیەندرا" : "نەگەیشت")),
-          r.needCleaning ? "بەڵێ" : "نەخێر", posDriverOf(r), r.note || ""
+          (r.needCleaning ? "بەڵێ" : "نەخێر") + (posCutLabel(r, "ckb") ? " — " + posCutLabel(r, "ckb") : "") + (r.cutNote ? " (" + r.cutNote + ")" : ""), posDriverOf(r), r.note || ""
         ]);
       });
       rows.push(["کۆی گشتی", list.length + " داواکاری", xlsxNum(formatNumber(sumKg)), "", "", "", "", "", "", "", "", "", "", "", "", "", hasFinance ? xlsxNum(formatNumber(sumAmt)) : "***"]);
@@ -16046,5 +16038,144 @@
 })();
 </script>
 
+<style id="big-cal-style">
+  .bcal-pop { position: fixed; z-index: 100000; background: #fff; border: 1px solid #cbd5e1; border-radius: 18px; box-shadow: 0 18px 50px rgba(15,23,42,.22); padding: 16px; width: 400px; max-width: calc(100vw - 16px); direction: rtl; font-family: inherit; color: #15284b; user-select: none; }
+  .bcal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+  .bcal-title { font-size: 21px; font-weight: 800; flex: 1; text-align: center; }
+  .bcal-nav { width: 46px; height: 46px; border: 1px solid #d5deec; border-radius: 12px; background: #f6f8fc; font-size: 24px; line-height: 1; cursor: pointer; color: #15284b; display: inline-flex; align-items: center; justify-content: center; }
+  .bcal-nav:hover { background: #e8f5ee; border-color: #4cc38a; }
+  .bcal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+  .bcal-dow { text-align: center; font-size: 14px; font-weight: 700; color: #64748b; padding: 6px 0; }
+  .bcal-day { height: 48px; border: 0; border-radius: 12px; background: transparent; font-size: 19px; font-weight: 600; color: #15284b; cursor: pointer; font-family: inherit; }
+  .bcal-day:hover { background: #e8f5ee; }
+  .bcal-day.out { color: #b6c0cf; }
+  .bcal-day.today { box-shadow: inset 0 0 0 2px #4cc38a; color: #0b6b47; }
+  .bcal-day.sel { background: #0b6b47; color: #fff; box-shadow: none; }
+  .bcal-day:disabled { color: #dde3ec; cursor: not-allowed; background: transparent; }
+  .bcal-foot { display: flex; justify-content: space-between; gap: 10px; margin-top: 12px; }
+  .bcal-foot button { flex: 1; min-height: 46px; border-radius: 12px; border: 1px solid #d5deec; background: #f6f8fc; font-size: 17px; font-weight: 700; color: #15284b; cursor: pointer; font-family: inherit; }
+  .bcal-time { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed #d5deec; font-size: 17px; font-weight: 700; }
+  .bcal-time select { min-height: 46px; min-width: 84px; font-size: 19px; font-weight: 700; border: 1.5px solid #9fb2cf; border-radius: 10px; padding: 0 10px; background: #fff; color: #15284b; font-family: inherit; direction: ltr; text-align: center; }
+  .bcal-time .bcal-colon { font-size: 22px; direction: ltr; }
+  .bcal-foot .bcal-today { background: #0b6b47; border-color: #0b6b47; color: #fff; }
+</style>
+<script id="big-cal-script">
+  /* Large Kurdish calendar for every <input type="date"> and <input type="datetime-local"> on desktop (mouse) screens.
+     The browser's own date popup is small and cannot be resized with CSS, so it is
+     replaced here. Phones and tablets keep their native picker. */
+  (function() {
+    if (!window.matchMedia || !window.matchMedia("(pointer: fine)").matches) return;
+    var MONTHS = ["کانوونی دووەم", "شوبات", "ئازار", "نیسان", "ئایار", "حوزەیران", "تەممووز", "ئاب", "ئەیلوول", "تشرینی یەکەم", "تشرینی دووەم", "کانوونی یەکەم"];
+    var DOWS = ["شەممە", "یەکشەم", "دووشەم", "سێشەم", "چوارشەم", "پێنجشەم", "هەینی"]; // week starts Saturday
+    var pop = null, input = null, viewY = 0, viewM = 0, withTime = false, selH = "12", selMin = "00";
+    function p2(n) { return String(n).padStart(2, "0"); }
+    function ymd(d) { return d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate()); }
+    function parse(v) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v || ""); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
+    function todayStr() { try { if (typeof getTodayDate === "function") return getTodayDate(); } catch (e) {} return ymd(new Date()); }
+    function close() { if (pop) { pop.remove(); pop = null; } input = null; }
+    function datePart(v) { return String(v || "").slice(0, 10); }
+    function full(day) { return day && withTime ? day + "T" + selH + ":" + selMin : day; }
+    function fire(el) {
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    function setValue(v) {
+      var el = input;
+      close();
+      if (!el) return;
+      el.value = v;
+      fire(el);
+      try { el.focus({ preventScroll: true }); } catch (e) {}
+    }
+    function place() {
+      if (!pop || !input) return;
+      var r = input.getBoundingClientRect();
+      var w = pop.offsetWidth, h = pop.offsetHeight;
+      var left = Math.min(Math.max(8, r.right - w), window.innerWidth - w - 8);
+      var top = r.bottom + 6;
+      if (top + h > window.innerHeight - 8 && r.top - h - 6 > 8) top = r.top - h - 6;
+      pop.style.left = left + "px";
+      pop.style.top = Math.max(8, top) + "px";
+    }
+    function render() {
+      var sel = datePart(input.value), today = todayStr(), min = input.min || "", max = input.max || "";
+      var first = new Date(viewY, viewM, 1);
+      var offset = (first.getDay() + 1) % 7; // Saturday = 0
+      var start = new Date(viewY, viewM, 1 - offset);
+      var html = "<div class='bcal-head'><button type='button' class='bcal-nav' data-nav='-1' aria-label='مانگی پێشوو'>›</button>" +
+        "<div class='bcal-title'>" + MONTHS[viewM] + " " + viewY + "</div>" +
+        "<button type='button' class='bcal-nav' data-nav='1' aria-label='مانگی داهاتوو'>‹</button></div><div class='bcal-grid'>";
+      for (var d = 0; d < 7; d++) html += "<div class='bcal-dow'>" + DOWS[d] + "</div>";
+      for (var i = 0; i < 42; i++) {
+        var day = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+        var v = ymd(day);
+        var cls = "bcal-day" + (day.getMonth() !== viewM ? " out" : "") + (v === today ? " today" : "") + (v === sel ? " sel" : "");
+        var dis = (min && v < datePart(min)) || (max && v > datePart(max));
+        html += "<button type='button' class='" + cls + "' data-day='" + v + "'" + (dis ? " disabled" : "") + ">" + day.getDate() + "</button>";
+      }
+      html += "</div>";
+      if (withTime) {
+        var hs = "", ms = "", mins = [];
+        for (var h = 0; h < 24; h++) hs += "<option" + (p2(h) === selH ? " selected" : "") + ">" + p2(h) + "</option>";
+        for (var mm = 0; mm < 60; mm += 5) mins.push(p2(mm));
+        if (mins.indexOf(selMin) === -1) { mins.push(selMin); mins.sort(); }
+        for (var j = 0; j < mins.length; j++) ms += "<option" + (mins[j] === selMin ? " selected" : "") + ">" + mins[j] + "</option>";
+        html += "<div class='bcal-time'><span>کات:</span><select data-h='1' aria-label='کاتژمێر'>" + hs + "</select><span class='bcal-colon'>:</span><select data-m='1' aria-label='خولەک'>" + ms + "</select></div>";
+      }
+      html += "<div class='bcal-foot'><button type='button' class='bcal-today' data-day='" + today + "'>ئەمڕۆ</button>" +
+        "<button type='button' data-clear='1'>پاککردنەوە</button></div>";
+      pop.innerHTML = html;
+      place();
+    }
+    function open(el) {
+      if (el.disabled || el.readOnly) return;
+      close();
+      input = el;
+      withTime = el.type === "datetime-local";
+      var tm = /T(\d{2}):(\d{2})/.exec(el.value || "");
+      var now = new Date();
+      selH = tm ? tm[1] : p2(now.getHours());
+      selMin = tm ? tm[2] : p2(now.getMinutes() - now.getMinutes() % 5);
+      var d = parse(el.value) || parse(todayStr()) || new Date();
+      viewY = d.getFullYear(); viewM = d.getMonth();
+      pop = document.createElement("div");
+      pop.className = "bcal-pop";
+      pop.addEventListener("mousedown", function(e) { if (e.target.tagName !== "SELECT" && e.target.tagName !== "OPTION") e.preventDefault(); });
+      pop.addEventListener("change", function(e) {
+        var t = e.target;
+        if (t.hasAttribute("data-h")) selH = t.value;
+        else if (t.hasAttribute("data-m")) selMin = t.value;
+        else return;
+        var day = datePart(input.value);
+        if (day) { input.value = full(day); fire(input); }
+      });
+      pop.addEventListener("click", function(e) {
+        var b = e.target.closest("button");
+        if (!b || b.disabled) return;
+        if (b.hasAttribute("data-nav")) { viewM += parseInt(b.getAttribute("data-nav"), 10); if (viewM < 0) { viewM = 11; viewY--; } if (viewM > 11) { viewM = 0; viewY++; } render(); }
+        else if (b.hasAttribute("data-day")) setValue(full(b.getAttribute("data-day")));
+        else if (b.hasAttribute("data-clear")) setValue("");
+      });
+      document.body.appendChild(pop);
+      render();
+    }
+    function isDate(t) { return t && t.tagName === "INPUT" && (t.type === "date" || t.type === "datetime-local"); }
+    document.addEventListener("mousedown", function(e) {
+      if (isDate(e.target)) { e.preventDefault(); return; }
+      if (pop && !pop.contains(e.target)) close();
+    }, true);
+    document.addEventListener("click", function(e) {
+      if (!isDate(e.target)) return;
+      e.preventDefault();
+      if (input === e.target) close(); else open(e.target);
+    }, true);
+    document.addEventListener("keydown", function(e) {
+      if (pop && e.key === "Escape") { close(); return; }
+      if (isDate(e.target) && (e.key === "Enter" || e.key === " ") && !pop) { e.preventDefault(); open(e.target); }
+    }, true);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", function() { if (pop) place(); }, true);
+  })();
+</script>
 </body>
 </html>
